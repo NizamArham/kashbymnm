@@ -192,6 +192,8 @@ export interface CustomerAddress {
   address_line1: string | null;
   address_line2: string | null;
   city: string | null;
+  // Empty for a Sri Lankan address; the country's name for an overseas one.
+  country?: string | null;
   is_default: number;
 }
 
@@ -520,7 +522,7 @@ export interface Sale {
   // Which credit that was, e.g. "Return on invoice STR261X0240".
   store_credit_sources?: { amount: number; label: string }[];
   items?: SaleItem[];
-  delivery_address?: { address_line1: string | null; address_line2: string | null; city: string | null } | null;
+  delivery_address?: { address_line1: string | null; address_line2: string | null; city: string | null; country?: string | null } | null;
   delivery_partner?: string | null;
   // From the partner's own record, so a bill can print the real name
   // without having the partner list loaded.
@@ -753,6 +755,9 @@ export interface Delivery {
   address_line1?: string;
   address_line2?: string;
   city?: string;
+  // The address's country when it isn't Sri Lanka's, and whether this order is going abroad.
+  country?: string | null;
+  is_international?: number;
   items?: DeliveryItem[];
 }
 

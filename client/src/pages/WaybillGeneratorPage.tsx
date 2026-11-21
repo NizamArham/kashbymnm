@@ -5,7 +5,8 @@ import { WaybillLabel, WaybillLabelData } from "../components/WaybillLabel";
 import { generateWaybillLabelPdf } from "../lib/waybillLabelPdf";
 import { useDeliveryPartners, waybillShopCode } from "../lib/delivery";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, Dropdown, TabToggle, MoneyInput } from "../components/ui";
-import { CityPicker } from "../components/CityPicker";
+import { CountryCityFields } from "../components/CountryCityFields";
+import { isInternational } from "../lib/address";
 import { api } from "../lib/api";
 import { Customer, BusinessInfo } from "../lib/types";
 import { applyBusinessInfoToReturnAddress } from "../lib/businessInfo";
@@ -33,6 +34,8 @@ export default function WaybillGeneratorPage() {
   const [addr2, setAddr2] = useState("");
   const [addr3, setAddr3] = useState("");
   const [city, setCity] = useState("");
+  // "" = Sri Lanka (the city is picked from the post-office list); otherwise the country's name, and the city is typed in.
+  const [country, setCountry] = useState("");
   const [phone1, setPhone1] = useState("");
   const [phone2, setPhone2] = useState("");
 
@@ -88,7 +91,7 @@ export default function WaybillGeneratorPage() {
   // (e.g. "Colombo 1") legitimately contain a number of their own that
   // a naive "first digit" split would wrongly cut off too.
   const cityParts = city.trim().split(" ");
-  const cityHasPostalCode = cityParts.length > 1 && /^\d+$/.test(cityParts[cityParts.length - 1]);
+  const cityHasPostalCode = !isInternational(country) && cityParts.length > 1 && /^\d+$/.test(cityParts[cityParts.length - 1]);
   const cityName = cityHasPostalCode ? cityParts.slice(0, -1).join(" ") : city;
   const cityPostalCode = cityHasPostalCode ? cityParts[cityParts.length - 1] : "";
 
@@ -99,6 +102,7 @@ export default function WaybillGeneratorPage() {
     addressLines: [addr1, addr2, addr3].filter(Boolean),
     city: cityName,
     cityPostalCode,
+    country: isInternational(country) ? country.trim() : undefined,
     phones: [phone1, phone2].filter(Boolean),
     orderRef,
     pcs: parseInt(pcs, 10) || 1,
@@ -238,6 +242,7 @@ export default function WaybillGeneratorPage() {
         setAddr2(parts[1] ?? "");
         setAddr3(parts.slice(2).join(", "));
         setCity(defaultAddr.city ?? "");
+        setCountry(defaultAddr.country ?? "");
       } else {
         setCustomerNoAddressNotice(true);
       }
@@ -284,8 +289,8 @@ export default function WaybillGeneratorPage() {
       setStepError("Address line 1 is required");
       return false;
     }
-    if (!city) {
-      setStepError("Select a city");
+    if (!city.trim()) {
+      setStepError(isInternational(country) ? "Enter the city or town" : "Select a city");
       return false;
     }
     if (!phone1.trim()) {
@@ -360,6 +365,7 @@ export default function WaybillGeneratorPage() {
     setAddr2("");
     setAddr3("");
     setCity("");
+    setCountry("");
     setPhone1("");
     setPhone2("");
     setShopCode(waybillShopCode("D2D"));
@@ -448,9 +454,7 @@ export default function WaybillGeneratorPage() {
                 <Label>Address Line 3 (optional)</Label>
                 <Input value={addr3} onChange={(e) => setAddr3(e.target.value)} />
               </FormGroup>
-              <FormGroup>
-                <CityPicker value={city} onChange={setCity} />
-              </FormGroup>
+              <CountryCityFields country={country} onCountry={setCountry} city={city} onCity={setCity} />
               <div className="grid grid-cols-2 gap-3">
                 <FormGroup>
                   <Label>Contact No 1</Label>

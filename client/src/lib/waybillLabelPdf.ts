@@ -3,6 +3,7 @@ import JsBarcode from "jsbarcode";
 import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
 import { WaybillLabelData } from "../components/WaybillLabel";
 import { SaleExchange } from "./types";
+import { isInternational, labelCityLine } from "./address";
 
 // Renders the A6 waybill label by drawing directly into the PDF with
 // jsPDF's own text/shape primitives, instead of screenshotting the live
@@ -134,7 +135,7 @@ function layoutTopGroup(doc: jsPDF, data: WaybillLabelData, startY: number, draw
   }
   y += 0.5;
 
-  const cityLine = data.city ? (data.cityPostalCode ? `${data.city} [${data.cityPostalCode}].` : `${data.city}.`) : data.addressNotNeeded ? "" : "City";
+  const cityLine = labelCityLine(data);
   doc.setFontSize(fs(12));
   if (cityLine) {
     const cityDims = doc.getTextDimensions(cityLine);
@@ -443,7 +444,7 @@ function layoutCollectNote(doc: jsPDF, data: WaybillLabelData, items: ExchangeRe
   section();
   y += label("CUSTOMER");
   y += textBlock(doc, draw, at(), data.customerName || "Customer", { size: 13, style: "bold", maxWidth: CONTENT_W, maxLines: 1 }) + 0.8;
-  const addr = [data.addressLines.filter(Boolean).join(", "), data.city].filter(Boolean).join(", ");
+  const addr = [data.addressLines.filter(Boolean).join(", "), data.city, isInternational(data.country) ? data.country : ""].filter(Boolean).join(", ");
   if (addr) y += textBlock(doc, draw, at(), addr, { size: 10.5, maxWidth: CONTENT_W, maxLines: 2 }) + 0.8;
   const phones = data.phones.filter(Boolean).join(" / ");
   if (phones) y += textBlock(doc, draw, at(), phones, { size: 10.5 }) + 0.8;
@@ -492,7 +493,7 @@ function layoutReturnWaybill(doc: jsPDF, data: WaybillLabelData, items: Exchange
   // Coming from the customer.
   y += textBlock(doc, draw, at(), "FROM", { size: 9, style: "bold" }) + 0.6;
   y += textBlock(doc, draw, at(), data.customerName || "Customer", { size: 13, style: "bold", maxWidth: CONTENT_W, maxLines: 1 }) + 0.6;
-  const addr = [data.addressLines.filter(Boolean).join(", "), data.city].filter(Boolean).join(", ");
+  const addr = [data.addressLines.filter(Boolean).join(", "), data.city, isInternational(data.country) ? data.country : ""].filter(Boolean).join(", ");
   if (addr) y += textBlock(doc, draw, at(), addr, { size: 10, maxWidth: CONTENT_W, maxLines: 2 }) + 0.6;
   const phones = data.phones.filter(Boolean).join(" / ");
   if (phones) y += textBlock(doc, draw, at(), phones, { size: 10 }) + 0.6;

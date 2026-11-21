@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "../lib/logoAsset";
+import { labelCityLine } from "../lib/address";
 
 export interface WaybillLabelData {
   shopCode: string;
@@ -8,6 +9,8 @@ export interface WaybillLabelData {
   addressLines: string[]; // already split into up to 3 lines
   city: string;
   cityPostalCode?: string;
+  // The country when the parcel is going abroad (printed after the city); left out for Sri Lanka.
+  country?: string;
   // Set for orders that need no address (Uber / PickMe) — the address and city
   // lines print empty instead of the blank template's placeholders.
   addressNotNeeded?: boolean;
@@ -39,7 +42,7 @@ export const WaybillLabel = forwardRef<
 >(function WaybillLabel({ data, barcodeRef, onShopCodeClick }, ref) {
   const addressText = data.addressLines.filter(Boolean).join("\n") || (data.addressNotNeeded ? "" : "Address line 1");
   const addressTextWithComma = addressText ? `${addressText},` : addressText;
-  const cityLine = data.city ? (data.cityPostalCode ? `${data.city} [${data.cityPostalCode}].` : `${data.city}.`) : data.addressNotNeeded ? "" : "City";
+  const cityLine = labelCityLine(data);
   const phonesText = data.phones.filter(Boolean).join(" / ") || "Telephone Number";
 
   return (
