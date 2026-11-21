@@ -1,6 +1,6 @@
-import { BarChart3, Download, Receipt } from "lucide-react";
+import { BarChart3, Download, Info, Receipt } from "lucide-react";
 
-export type ProductView = "report" | "sales" | "analytics";
+export type ProductView = "report" | "sales" | "analytics" | "details";
 
 // One frame for all three popups, so moving between them never makes the window jump or resize.
 export const PRODUCT_POPUP = { size: "xl", height: "h-[min(44rem,calc(100dvh-2rem))]" } as const;
@@ -9,9 +9,10 @@ const TABS: { view: ProductView; label: string; short: string; icon: typeof Rece
   { view: "report", label: "Download report", short: "Report", icon: Download },
   { view: "sales", label: "Sold invoices", short: "Invoices", icon: Receipt },
   { view: "analytics", label: "Analytics", short: "Analytics", icon: BarChart3 },
+  { view: "details", label: "Details", short: "Details", icon: Info },
 ];
 
-// The three things a product row's "⋮" menu opens, as a strip across the top of whichever one is open — so moving between
+// The things a product row's "⋮" menu opens, as a strip across the top of whichever one is open — so moving between
 // them is one click, not close and reopen.
 export default function ProductViewTabs({ current, onSelect }: { current: ProductView; onSelect: (view: ProductView) => void }) {
   return (

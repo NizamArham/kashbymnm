@@ -16,12 +16,16 @@ import {
   BarChart3,
   Eye,
   EyeOff,
+  Info,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { api, ApiRequestError } from "../lib/api";
 import { InventoryUnit } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import ProductSalesModal from "../components/ProductSalesModal";
 import ProductAnalyticsModal from "../components/ProductAnalyticsModal";
+import ProductDetailsModal from "../components/ProductDetailsModal";
+import { openProductInInventory } from "../lib/productView";
 import ProductViewTabs, { PRODUCT_POPUP, type ProductView } from "../components/ProductViewTabs";
 import ProductsViewToggle from "../components/ProductsViewToggle";
 import {
@@ -319,6 +323,8 @@ export default function InventoryCategoriesPage() {
   const isAdmin = user?.role === "admin";
   const [salesFor, setSalesFor] = useState<{ id: number; title: string } | null>(null);
   const [analyticsFor, setAnalyticsFor] = useState<{ id: number; title: string } | null>(null);
+  const [detailsFor, setDetailsFor] = useState<{ id: number; title: string } | null>(null);
+  const navigate = useNavigate();
   // The money figures stay out of sight until asked for (anyone glancing at the screen shouldn't see them); not remembered between visits.
   const [showStockValue, setShowStockValue] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -654,9 +660,11 @@ export default function InventoryCategoriesPage() {
   function showProductView(view: ProductView, id: number, title: string) {
     setSalesFor(null);
     setAnalyticsFor(null);
+    setDetailsFor(null);
     setDownloadTarget(null);
     if (view === "sales") setSalesFor({ id, title });
     else if (view === "analytics") setAnalyticsFor({ id, title });
+    else if (view === "details") setDetailsFor({ id, title });
     else {
       const group = groups.find((g) => g.product_id === id);
       if (group) setDownloadTarget({ productId: id, title, rows: buildDownloadRows(group) });
@@ -1100,6 +1108,18 @@ export default function InventoryCategoriesPage() {
                                     Analytics
                                   </button>
                                 )}
+                                {isAdmin && (
+                                  <button
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setDetailsFor({ id: group.product_id, title: group.product_title });
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
+                                  >
+                                    <Info size={14} />
+                                    Details
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1224,6 +1244,7 @@ export default function InventoryCategoriesPage() {
                             { label: "Download report", icon: <Download size={14} />, onClick: () => setDownloadTarget({ productId: group.product_id, title: group.product_title, rows: buildDownloadRows(group) }) },
                             ...(isAdmin ? [{ label: "Sold invoices", icon: <Receipt size={14} />, onClick: () => setSalesFor({ id: group.product_id, title: group.product_title }) }] : []),
                             ...(isAdmin ? [{ label: "Analytics", icon: <BarChart3 size={14} />, onClick: () => setAnalyticsFor({ id: group.product_id, title: group.product_title }) }] : []),
+                            ...(isAdmin ? [{ label: "Details", icon: <Info size={14} />, onClick: () => setDetailsFor({ id: group.product_id, title: group.product_title }) }] : []),
                           ]}
                         />
                         {isExpanded ? <ChevronDown size={16} className="text-gray-400" /> : <ChevronRight size={16} className="text-gray-300" />}
@@ -1290,6 +1311,15 @@ export default function InventoryCategoriesPage() {
 
       {salesFor && <ProductSalesModal productId={salesFor.id} productTitle={salesFor.title} tabs={productTabs("sales", salesFor.id, salesFor.title)} onClose={() => setSalesFor(null)} />}
       {analyticsFor && <ProductAnalyticsModal productId={analyticsFor.id} productTitle={analyticsFor.title} tabs={productTabs("analytics", analyticsFor.id, analyticsFor.title)} onClose={() => setAnalyticsFor(null)} />}
+      {detailsFor && (
+        <ProductDetailsModal
+          productId={detailsFor.id}
+          productTitle={detailsFor.title}
+          tabs={productTabs("details", detailsFor.id, detailsFor.title)}
+          onEdit={() => openProductInInventory(navigate, detailsFor.id, "details")}
+          onClose={() => setDetailsFor(null)}
+        />
+      )}
 
       {/* ---------- Product download modal ---------- */}
       {downloadTarget && (

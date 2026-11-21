@@ -70,7 +70,7 @@ export default function ProductAnalyticsModal({ productId, productTitle, onClose
       onClose={onClose}
       tabs={tabs}
       title={`Analytics — ${productTitle}`}
-      subtitle={data ? `${pcs(data.pieces_bought)} bought · ${pcs(data.pieces_sold)} sold` : error ? undefined : "Loading…"}
+      subtitle={data ? `${pcs(data.pieces_bought)} bought · ${pcs(data.pieces_sold)} sold · ${pcs(data.on_shelf.pieces)} left` : error ? undefined : "Loading…"}
       footer={
         <>
           {data && data.pieces_bought > 0 && (
