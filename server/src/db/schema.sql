@@ -304,6 +304,8 @@ CREATE TABLE IF NOT EXISTS customer_addresses (
   address_line1 TEXT,
   address_line2 TEXT,
   city TEXT,
+  -- NULL means Sri Lanka. Anything else is an overseas address (the city is then free text, not a Sri Lankan post office).
+  country TEXT,
   is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0,1))
 );
 

@@ -4,6 +4,7 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Receipt, Printer, FileText, MessageCircle, ShoppingCart, XCircle, Repeat, TrendingUp, ChevronDown, ChevronRight, PackageCheck, Wallet, Truck, Undo2 } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { Sale } from "../lib/types";
+import { isInternational } from "../lib/address";
 import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill, groupSaleItemsForDisplay } from "../lib/receipts";
 import { PageHeader, Card, Table, Th, Td, ErrorText, Badge, RefLink, Button, ActionMenu, HelpHint } from "../components/ui";
 import SaleProfitModal from "../components/SaleProfitModal";
@@ -301,7 +302,8 @@ export default function SaleDetailPage() {
           <PageHeader
             title={sale.invoice}
             subtitle={`${formatDateTime(sale.date)} · ${sale.sale_type === "online" ? "Online" : "In-Store"}${
-              sale.is_wholesale ? " · Wholesale" : ""
+              sale.sale_type === "online" && isInternational(sale.delivery_address?.country) ? ` · International (${sale.delivery_address?.country?.trim()})` : ""
+            }${sale.is_wholesale ? " · Wholesale" : ""
             }${isQuotation ? " · Payment request" : ""}${sale.is_voided ? " · Voided" : ""}`}
             action={
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">

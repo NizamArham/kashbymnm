@@ -9,7 +9,8 @@ import { applyBusinessInfoToReturnAddress } from "../lib/businessInfo";
 import { api, ApiRequestError } from "../lib/api";
 import { Input, Label, FormGroup, ErrorText, Badge, Button, Modal } from "./ui";
 import ChangePartnerModal from "./ChangePartnerModal";
-import { CityPicker } from "./CityPicker";
+import { CountryCityFields } from "./CountryCityFields";
+import { addressText, isInternational } from "../lib/address";
 import { previewPdf } from "../lib/pdfPreview";
 
 function formatLabelDate(d: Date): string {
@@ -106,6 +107,7 @@ export default function PackWaybillModal({
     address_line1: delivery.address_line1 ?? "",
     address_line2: delivery.address_line2 ?? "",
     city: delivery.city ?? "",
+    country: delivery.country ?? "",
   });
   const [switchingAddress, setSwitchingAddress] = useState(false);
 
@@ -137,6 +139,7 @@ export default function PackWaybillModal({
         address_line1: address.address_line1 ?? "",
         address_line2: address.address_line2 ?? "",
         city: address.city ?? "",
+        country: address.country ?? "",
       });
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "Failed to switch the delivery address");
@@ -152,6 +155,7 @@ export default function PackWaybillModal({
   const [newAddrLine1, setNewAddrLine1] = useState("");
   const [newAddrLine2, setNewAddrLine2] = useState("");
   const [newAddrCity, setNewAddrCity] = useState("");
+  const [newAddrCountry, setNewAddrCountry] = useState("");
   const [addAddressError, setAddAddressError] = useState<string | null>(null);
   const [savingNewAddress, setSavingNewAddress] = useState(false);
 
@@ -160,6 +164,7 @@ export default function PackWaybillModal({
     setNewAddrLine1("");
     setNewAddrLine2("");
     setNewAddrCity("");
+    setNewAddrCountry("");
     setAddAddressError(null);
   }
 
@@ -176,6 +181,7 @@ export default function PackWaybillModal({
         address_line1: newAddrLine1.trim() || undefined,
         address_line2: newAddrLine2.trim() || undefined,
         city: newAddrCity.trim() || undefined,
+        country: newAddrCountry.trim() || undefined,
         is_default: true,
       });
       setCustomerAddresses((prev) => [...(prev ?? []).map((a) => ({ ...a, is_default: 0 })), created]);
@@ -189,6 +195,8 @@ export default function PackWaybillModal({
   }
 
   const addressLines = [activeAddress.address_line1, activeAddress.address_line2].filter(Boolean) as string[];
+  // An overseas address prints its country after the city on the label.
+  const country = isInternational(activeAddress.country) ? activeAddress.country.trim() : undefined;
   // The COD amount was already computed and stored by POS at order time
   // (order total minus what was paid, plus delivery fee) — the waybill
   // reflects that real figure rather than recalculating a fresh guess.
@@ -201,6 +209,7 @@ export default function PackWaybillModal({
     customerName: delivery.customer_name ?? "",
     addressLines,
     city: activeAddress.city,
+    country,
     addressNotNeeded: isOnDemand,
     phones: [delivery.customer_phone ?? ""],
     orderRef: delivery.invoice ?? "",
@@ -301,7 +310,9 @@ export default function PackWaybillModal({
         onClose={onClose}
         title="Generate waybill"
         subtitle={`${delivery.invoice} — ${
-          courierApi
+          courierApi && isInternational(activeAddress.country)
+            ? "going abroad — book it with an international courier and type its tracking number"
+            : courierApi
             ? `create the shipment with ${courierApi.name} below, or paste in a tracking number manually`
             : isOnDemand
             ? "no courier portal for this partner — the invoice number is used as the tracking barcode"
@@ -352,7 +363,13 @@ export default function PackWaybillModal({
           <div>
             <h4 className="text-sm font-semibold text-gray-900 mb-3">Only these need typing</h4>
 
-            {courierApi && (
+            {courierApi && isInternational(activeAddress.country) && (
+              <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {courierApi.name} delivers within Sri Lanka only, and this order is going to {activeAddress.country.trim()}. Book it with an international
+                courier and type its tracking number below — or change the courier.
+              </p>
+            )}
+            {courierApi && !isInternational(activeAddress.country) && (
               <div className="mb-3">
                 <button
                   type="button"
@@ -418,7 +435,7 @@ export default function PackWaybillModal({
                 <strong>{delivery.customer_name ?? "—"}</strong>
                 {isOnDemand && !addressLines.length && !activeAddress.city
                   ? ", no address needed — the rider is told where to go"
-                  : `, ${addressLines.join(", ") || "no address"}, ${activeAddress.city || "—"}`}
+                  : `, ${addressText(activeAddress) || "no address"}`}
               </p>
               <p>{delivery.customer_phone ?? "no phone on file"}</p>
             </div>
@@ -443,7 +460,7 @@ export default function PackWaybillModal({
                         <span className="flex items-start gap-1.5 min-w-0">
                           <MapPin size={12} className="text-gray-400 flex-shrink-0 mt-0.5" />
                           <span className="min-w-0 text-gray-800">
-                            {[a.address_line1, a.address_line2, a.city].filter(Boolean).join(", ") || "No address text"}
+                            {addressText(a) || "No address text"}
                           </span>
                         </span>
                         <span className="flex items-center gap-1.5 flex-shrink-0">
@@ -465,9 +482,7 @@ export default function PackWaybillModal({
                       <Label>Address line 2 (optional)</Label>
                       <Input value={newAddrLine2} onChange={(e) => setNewAddrLine2(e.target.value)} />
                     </FormGroup>
-                    <FormGroup>
-                      <CityPicker value={newAddrCity} onChange={setNewAddrCity} />
-                    </FormGroup>
+                    <CountryCityFields country={newAddrCountry} onCountry={setNewAddrCountry} city={newAddrCity} onCity={setNewAddrCity} />
                     {addAddressError && <ErrorText>{addAddressError}</ErrorText>}
                     <div className="flex gap-2">
                       <button

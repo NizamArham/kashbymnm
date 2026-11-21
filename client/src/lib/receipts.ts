@@ -7,6 +7,7 @@ import { api } from "./api";
 import { whatsappNumber } from "./phone";
 import { previewPdf } from "./pdfPreview";
 import { billedTotal, hasReturnAdjustment } from "./billedTotal";
+import { addressText } from "./address";
 
 // ---------------------------------------------------------------------
 // Shared helpers
@@ -263,8 +264,7 @@ function deliveryService(sale: Sale): { name: string; label: string; waybill: st
 function shippingAddress(sale: Sale): string | null {
   const addr = sale.delivery_address;
   if (sale.sale_type !== "online" || !addr) return null;
-  const parts = [addr.address_line1, addr.address_line2, addr.city].filter(Boolean);
-  return parts.length ? parts.join(", ") : null;
+  return addressText(addr) || null;
 }
 
 // What to show as "Payment". A COD order's payment_method is stored as

@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { AlertTriangle, MapPin, Phone, UserRound } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown } from "../components/ui";
-import { CityPicker } from "../components/CityPicker";
+import { CountryCityFields } from "../components/CountryCityFields";
+import { addressText } from "../lib/address";
 import PhoneInput from "../components/PhoneInput";
 import { phoneError } from "../lib/phone";
 import { CustomerGender } from "../lib/types";
@@ -17,6 +18,7 @@ export default function AddCustomerPage() {
   const [addLine1, setAddLine1] = useState("");
   const [addLine2, setAddLine2] = useState("");
   const [city, setCity] = useState("");
+  const [country, setCountry] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -74,6 +76,7 @@ export default function AddCustomerPage() {
           address_line1: addLine1.trim() || undefined,
           address_line2: addLine2.trim() || undefined,
           city: city.trim() || undefined,
+          country: country.trim() || undefined,
           is_default: true,
         });
       }
@@ -86,6 +89,7 @@ export default function AddCustomerPage() {
       setAddLine1("");
       setAddLine2("");
       setCity("");
+      setCountry("");
       setDuplicateWarning(null);
       setTimeout(() => navigate("/customers"), 900);
     } catch (err) {
@@ -147,10 +151,7 @@ export default function AddCustomerPage() {
             <Label>Address line 2</Label>
             <Input value={addLine2} onChange={(e) => setAddLine2(e.target.value)} />
           </FormGroup>
-          <FormGroup>
-            <Label>City</Label>
-            <CityPicker value={city} onChange={setCity} />
-          </FormGroup>
+          <CountryCityFields country={country} onCountry={setCountry} city={city} onCity={setCity} />
 
           {error && <ErrorText>{error}</ErrorText>}
           {success && <SuccessText>{success}</SuccessText>}
@@ -183,7 +184,7 @@ export default function AddCustomerPage() {
               <div className="flex items-start gap-2">
                 <MapPin size={14} className="text-gray-400 mt-0.5" />
                 <span className="text-gray-700">
-                  {[addLine1.trim(), addLine2.trim(), city.trim()].filter(Boolean).join(", ") || "No address added"}
+                  {addressText({ address_line1: addLine1.trim(), address_line2: addLine2.trim(), city: city.trim(), country }) || "No address added"}
                 </span>
               </div>
             </div>

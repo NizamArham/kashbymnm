@@ -25,6 +25,18 @@ export const customersRouter = Router();
   if (cols.length > 0 && !cols.some((c) => c.name === "account_holder_name")) db.exec(`ALTER TABLE cheque_receipts ADD COLUMN account_holder_name TEXT`);
 }
 
+// customer_addresses.country (see schema.sql) — added to databases created before it existed.
+{
+  const cols = db.prepare(`PRAGMA table_info(customer_addresses)`).all() as { name: string }[];
+  if (cols.length > 0 && !cols.some((c) => c.name === "country")) db.exec(`ALTER TABLE customer_addresses ADD COLUMN country TEXT`);
+}
+
+// An address's country as it is stored: nothing for Sri Lanka (every existing address), the name for anywhere else.
+function storedCountry(value: string | null | undefined): string | null {
+  const name = (value ?? "").trim();
+  return !name || /^sri\s*lanka$/i.test(name) ? null : name;
+}
+
 // Both admin and staff can view/create/manage customers — no role
 // restriction needed here beyond being logged in at all.
 customersRouter.use(requireAuth);
@@ -41,6 +53,8 @@ const addressInput = z.object({
   address_line1: z.string().optional(),
   address_line2: z.string().optional(),
   city: z.string().optional(),
+  // Left out, empty or "Sri Lanka" = a Sri Lankan address; any other name makes it an international one.
+  country: z.string().trim().max(60).optional(),
   is_default: z.boolean().optional(),
 });
 
@@ -444,10 +458,10 @@ customersRouter.post(
 
     const result = db
       .prepare(
-        `INSERT INTO customer_addresses (customer_id, address_line1, address_line2, city, is_default)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO customer_addresses (customer_id, address_line1, address_line2, city, country, is_default)
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .run(req.params.id, data.address_line1 ?? null, data.address_line2 ?? null, data.city ?? null, isDefault);
+      .run(req.params.id, data.address_line1 ?? null, data.address_line2 ?? null, data.city ?? null, storedCountry(data.country), isDefault);
 
     const created = db
       .prepare(`SELECT * FROM customer_addresses WHERE id = ?`)
@@ -475,9 +489,11 @@ customersRouter.put(
       ).run(req.params.id, req.params.addressId);
     }
 
+    // An edit that sends a country (even "Sri Lanka" or empty) replaces it; one that leaves it out keeps what was there.
+    const country = "country" in data ? storedCountry(data.country) : existing.country ?? null;
     db.prepare(
-      `UPDATE customer_addresses SET address_line1 = ?, address_line2 = ?, city = ?, is_default = ? WHERE id = ?`
-    ).run(merged.address_line1, merged.address_line2, merged.city, isDefault, req.params.addressId);
+      `UPDATE customer_addresses SET address_line1 = ?, address_line2 = ?, city = ?, country = ?, is_default = ? WHERE id = ?`
+    ).run(merged.address_line1, merged.address_line2, merged.city, country, isDefault, req.params.addressId);
 
     const updated = db
       .prepare(`SELECT * FROM customer_addresses WHERE id = ?`)

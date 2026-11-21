@@ -15,6 +15,10 @@ import { liveCod } from "../lib/deliveryCod";
 
 export const deliveriesRouter = Router();
 
+// A delivery is international when its address has a country that isn't Sri Lanka (an address with no country is a Sri Lankan one).
+const INTERNATIONAL_SQL = `(customer_addresses.country IS NOT NULL AND TRIM(customer_addresses.country) <> ''
+  AND LOWER(REPLACE(TRIM(customer_addresses.country), ' ', '')) <> 'srilanka')`;
+
 // The shipping pipeline is for the cashier too: see the orders, pack and print the waybill, dispatch, check
 // whether a parcel was delivered. What it costs and what the courier is owed (couriers, settlements, charges)
 // lives in other, admin-only places. Inside the pipeline, the few steps that change money — switching courier,
@@ -62,7 +66,8 @@ deliveriesRouter.get(
         `SELECT deliveries.*, sales.invoice, sales.date as sale_date, sales.total as sale_total,
                 sales.amount_paid as sale_amount_paid, sales.customer_id as customer_id,
                 customers.name as customer_name, customers.phone as customer_phone,
-                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
+                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -142,7 +147,8 @@ deliveriesRouter.get(
         `SELECT deliveries.*, sales.invoice, sales.date as sale_date, sales.total as sale_total,
                 sales.amount_paid as sale_amount_paid, sales.customer_id as customer_id,
                 customers.name as customer_name, customers.phone as customer_phone,
-                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
+                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -225,7 +231,8 @@ deliveriesRouter.put(
     db.prepare(`UPDATE deliveries SET address_id = ? WHERE id = ?`).run(address_id, req.params.id);
     const updated = db
       .prepare(
-        `SELECT deliveries.*, customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+        `SELECT deliveries.*, customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
+                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
          FROM deliveries
          LEFT JOIN customer_addresses ON customer_addresses.id = deliveries.address_id
          WHERE deliveries.id = ?`
@@ -248,7 +255,8 @@ deliveriesRouter.post(
       .prepare(
         `SELECT deliveries.*, sales.invoice, sales.customer_id, sales.total as sale_total, sales.amount_paid as sale_amount_paid,
                 customers.name as customer_name, customers.phone as customer_phone,
-                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
+                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -259,6 +267,9 @@ deliveriesRouter.post(
     if (!delivery) throw new ApiError(404, "Delivery not found");
     if (delivery.delivery_partner !== "CPAK") {
       throw new ApiError(400, "This order isn't assigned to CityPak as its delivery partner");
+    }
+    if (delivery.is_international) {
+      throw new ApiError(400, `CityPak delivers within Sri Lanka only — this order is going to ${delivery.country}. Use an international courier and type its tracking number.`);
     }
     if (!delivery.address_line1 || !delivery.city) {
       throw new ApiError(400, "This order has no delivery address on file");
@@ -326,7 +337,8 @@ deliveriesRouter.post(
       .prepare(
         `SELECT deliveries.*, sales.invoice, sales.total as sale_total, sales.amount_paid as sale_amount_paid,
                 customers.name as customer_name, customers.phone as customer_phone, customers.phone2 as customer_phone2,
-                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+                customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
+                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -337,6 +349,9 @@ deliveriesRouter.post(
     if (!delivery) throw new ApiError(404, "Delivery not found");
     if (delivery.delivery_partner !== "FDR") {
       throw new ApiError(400, "This order isn't assigned to Fardar as its delivery partner");
+    }
+    if (delivery.is_international) {
+      throw new ApiError(400, `Fardar delivers within Sri Lanka only — this order is going to ${delivery.country}. Use an international courier and type its tracking number.`);
     }
     if (delivery.tracking_number && delivery.tracking_number !== delivery.invoice) {
       throw new ApiError(

@@ -17,6 +17,7 @@ import { applyBusinessInfoToReturnAddress } from "../lib/businessInfo";
 import { previewPdf } from "../lib/pdfPreview";
 import { countOpenPickups } from "../lib/returnsCounts";
 import { whatsappNumber } from "../lib/phone";
+import { addressText, isInternational } from "../lib/address";
 import { useConfirm } from "../components/Feedback";
 import { formatDate, formatDateTime } from "../lib/dates";
 
@@ -55,6 +56,7 @@ async function redownloadWaybill(d: Delivery) {
     customerName: d.customer_name ?? "",
     addressLines: [d.address_line1, d.address_line2].filter(Boolean) as string[],
     city: d.city ?? "",
+    country: isInternational(d.country) ? d.country!.trim() : undefined,
     addressNotNeeded: findPartner(d.delivery_partner)?.kind === "on_demand",
     phones: [d.customer_phone ?? ""],
     orderRef: d.invoice ?? "",
@@ -176,6 +178,16 @@ function ExchangeFlag({ d }: { d: Delivery }) {
   return (
     <span className="ml-2 align-middle">
       <Badge label={d.delivery_status === "delivered" ? "Exchange · item to receive" : "Exchange · collect old item"} tone="warning" />
+    </span>
+  );
+}
+
+// A small tag next to the invoice when the parcel is going abroad.
+function InternationalTag({ d }: { d: Delivery }) {
+  if (!d.is_international) return null;
+  return (
+    <span className="ml-2 align-middle">
+      <Badge label={d.country ? `International · ${d.country}` : "International"} tone="neutral" />
     </span>
   );
 }
@@ -386,15 +398,21 @@ export default function DeliveriesPage() {
     load();
   }, []);
 
+  // "International only": just the parcels going abroad. The chip for it shows only while there is one on the pipeline.
+  const [onlyInternational, setOnlyInternational] = useState(false);
+  const keep = (d: Delivery) => !onlyInternational || !!d.is_international;
+  const internationalCount = deliveries.filter((d) => d.is_international && onThePipeline(d)).length;
+
   const filtered = useMemo(() => {
     return deliveries.filter((d) => {
       if (d.delivery_status !== activeTab) return false;
       if (!onThePipeline(d)) return false;
+      if (onlyInternational && !d.is_international) return false;
       if (!startDate || !endDate || !d.sale_date) return true;
       const saleDate = d.sale_date.slice(0, 10);
       return saleDate >= startDate && saleDate <= endDate;
     });
-  }, [deliveries, activeTab, startDate, endDate]);
+  }, [deliveries, activeTab, startDate, endDate, onlyInternational]);
 
   // An empty stage is never a dead end: it points at the next stage that has orders in it, and at the orders hidden by the date range.
   const inDateRange = (d: Delivery) => {
@@ -402,7 +420,7 @@ export default function DeliveriesPage() {
     const saleDate = d.sale_date.slice(0, 10);
     return saleDate >= startDate && saleDate <= endDate;
   };
-  const waitingIn = (status: DeliveryStatus) => deliveries.filter((d) => d.delivery_status === status && onThePipeline(d) && inDateRange(d)).length;
+  const waitingIn = (status: DeliveryStatus) => deliveries.filter((d) => d.delivery_status === status && onThePipeline(d) && inDateRange(d) && keep(d)).length;
   const emptyActions = (): EmptyAction[] => {
     const goTo = (status: DeliveryStatus) => () => {
       tabChosen.current = true;
@@ -417,7 +435,7 @@ export default function DeliveriesPage() {
     const actions: EmptyAction[] = [];
     const nextStage = (["pending", "packed", "dispatched"] as DeliveryStatus[]).find((st) => st !== activeTab && waitingIn(st) > 0);
     if (nextStage) actions.push({ label: WORDS[nextStage](waitingIn(nextStage)), onClick: goTo(nextStage) });
-    const hidden = deliveries.filter((d) => d.delivery_status === activeTab && onThePipeline(d) && !inDateRange(d)).length;
+    const hidden = deliveries.filter((d) => d.delivery_status === activeTab && onThePipeline(d) && !inDateRange(d) && keep(d)).length;
     if (hidden > 0) {
       actions.push({
         label: `${hidden} more outside this date range`,
@@ -718,6 +736,23 @@ export default function DeliveriesPage() {
             <Button size="sm" onClick={checkCourierStatus} disabled={syncing} title="Ask CityPak where the open parcels are right now">
               {syncing ? "Checking..." : "Check courier status"}
             </Button>
+            {(internationalCount > 0 || onlyInternational) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyInternational((v) => !v);
+                  setExpandedId(null);
+                }}
+                aria-pressed={onlyInternational}
+                title="Show only the parcels going abroad"
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl text-sm font-medium transition ${
+                  onlyInternational ? "bg-black text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                International
+                <span className={`text-xs px-1.5 py-0.5 rounded-full ${onlyInternational ? "bg-white/20" : "bg-white text-gray-500"}`}>{internationalCount}</span>
+              </button>
+            )}
             <DateRangePicker
               startDate={startDate}
               endDate={endDate}
@@ -735,7 +770,7 @@ export default function DeliveriesPage() {
       <div ref={chipStrip} onScroll={checkChipScroll} className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((tab) => {
           const Icon = tab.icon;
-          const count = deliveries.filter((d) => d.delivery_status === tab.key && onThePipeline(d)).length;
+          const count = deliveries.filter((d) => d.delivery_status === tab.key && onThePipeline(d) && keep(d)).length;
           const isActive = !showPickups && activeTab === tab.key;
           return (
             <button
@@ -855,12 +890,14 @@ export default function DeliveriesPage() {
                               <div className="text-xs text-gray-500 mt-0.5">
                                 <RefLink to={`/sales/${d.sale_id}`}>{d.invoice}</RefLink>
                                 <ExchangeFlag d={d} />
+                                <InternationalTag d={d} />
                               </div>
                             </>
                           ) : (
                             <div className="font-semibold text-gray-900">
                               <RefLink to={`/sales/${d.sale_id}`}>{d.invoice}</RefLink>
                               <ExchangeFlag d={d} />
+                              <InternationalTag d={d} />
                             </div>
                           )}
                         </Td>
@@ -871,7 +908,11 @@ export default function DeliveriesPage() {
                           {d.address_line1 ? (
                             <>
                               <div className="truncate text-gray-900">{d.address_line1}</div>
-                              {d.city && <div className="text-xs text-gray-500 truncate mt-0.5">{d.city}</div>}
+                              {(d.city || isInternational(d.country)) && (
+                                <div className="text-xs text-gray-500 truncate mt-0.5">
+                                  {[d.city, isInternational(d.country) ? d.country : null].filter(Boolean).join(", ")}
+                                </div>
+                              )}
                             </>
                           ) : d.city ? (
                             <div className="text-gray-900">
@@ -934,16 +975,18 @@ export default function DeliveriesPage() {
                         <p className="text-xs text-gray-500 mt-0.5">
                           <RefLink to={`/sales/${d.sale_id}`}>{d.invoice}</RefLink>
                           <ExchangeFlag d={d} />
+                          <InternationalTag d={d} />
                         </p>
                       )}
-                      {!showWaybill && d.exchange && d.exchange.status === "awaiting_pickup" && (
+                      {!showWaybill && ((d.exchange && d.exchange.status === "awaiting_pickup") || d.is_international) && (
                         <p className="mt-1">
                           <ExchangeFlag d={d} />
+                          <InternationalTag d={d} />
                         </p>
                       )}
                       <p className="text-sm text-gray-700 mt-1.5">{d.customer_name ?? "Walk-in"}</p>
                       <p className="text-xs text-gray-500 truncate mt-0.5">
-                        {d.address_line1 ? `${d.address_line1}, ${d.city ?? ""}` : d.city ?? (isOnDemandOrder(d) ? "No address needed" : "No address on file")}
+                        {addressText(d) || (isOnDemandOrder(d) ? "No address needed" : "No address on file")}
                       </p>
                     </div>
                     {isExpanded ? (

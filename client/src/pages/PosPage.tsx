@@ -30,7 +30,8 @@ import { api, ApiRequestError } from "../lib/api";
 import { InventoryUnit, Customer, SaleType, CustomerAddress, Coupon, CustomerGender, Sale } from "../lib/types";
 import { createProductSearchIndex, searchProductUnits } from "../lib/productSearch";
 import { Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown, HelpHint, RefLink, Modal, MoneyInput } from "../components/ui";
-import { CityPicker } from "../components/CityPicker";
+import { CountryCityFields } from "../components/CountryCityFields";
+import { addressText, isInternational } from "../lib/address";
 import { OnDemandFareInput, OnDemandPaidByPicker } from "../components/OnDemandFareFields";
 import { useAuth } from "../context/AuthContext";
 import { useAdminApproval } from "../components/AdminApproval";
@@ -194,6 +195,7 @@ export default function PosPage() {
   const [newCustomerAddr1, setNewCustomerAddr1] = useState("");
   const [newCustomerAddr2, setNewCustomerAddr2] = useState("");
   const [newCustomerCity, setNewCustomerCity] = useState("");
+  const [newCustomerCountry, setNewCustomerCountry] = useState("");
   const [addCustomerError, setAddCustomerError] = useState<string | null>(null);
   const [addCustomerSubmitting, setAddCustomerSubmitting] = useState(false);
 
@@ -219,6 +221,7 @@ export default function PosPage() {
   const [newAddrLine1, setNewAddrLine1] = useState("");
   const [newAddrLine2, setNewAddrLine2] = useState("");
   const [newAddrCity, setNewAddrCity] = useState("");
+  const [newAddrCountry, setNewAddrCountry] = useState("");
   const [addressCheckError, setAddressCheckError] = useState<string | null>(null);
 
   const [showBrowser, setShowBrowser] = useState(false);
@@ -994,6 +997,7 @@ export default function PosPage() {
     setNewCustomerAddr1("");
     setNewCustomerAddr2("");
     setNewCustomerCity("");
+    setNewCustomerCountry("");
     setAddCustomerError(null);
     setCustomerSearchOpen(false);
   }
@@ -1027,6 +1031,7 @@ export default function PosPage() {
           address_line1: newCustomerAddr1.trim() || undefined,
           address_line2: newCustomerAddr2.trim() || undefined,
           city: newCustomerCity.trim() || undefined,
+          country: newCustomerCountry.trim() || undefined,
           is_default: true,
         });
       }
@@ -1041,6 +1046,7 @@ export default function PosPage() {
       setNewCustomerAddr1("");
       setNewCustomerAddr2("");
       setNewCustomerCity("");
+      setNewCustomerCountry("");
       setCustomerQuery("");
     } catch (err) {
       setAddCustomerError(err instanceof ApiRequestError ? err.message : "Failed to add customer");
@@ -1109,6 +1115,7 @@ export default function PosPage() {
         setNewAddrLine1("");
         setNewAddrLine2("");
         setNewAddrCity("");
+        setNewAddrCountry("");
         setAddressCheckError(null);
         setShowAddressCheck(true);
       } catch {
@@ -1139,6 +1146,7 @@ export default function PosPage() {
           address_line1: newAddrLine1.trim() || undefined,
           address_line2: newAddrLine2.trim() || undefined,
           city: newAddrCity.trim() || undefined,
+          country: newAddrCountry.trim() || undefined,
           is_default: true,
         });
       } catch (err) {
@@ -2595,7 +2603,7 @@ export default function PosPage() {
                       <div className="flex items-start gap-2">
                         <MapPin size={14} className="text-gray-400 mt-0.5" />
                         <span className="text-gray-700">
-                          {[newCustomerAddr1.trim(), newCustomerAddr2.trim(), newCustomerCity.trim()].filter(Boolean).join(", ") ||
+                          {addressText({ address_line1: newCustomerAddr1.trim(), address_line2: newCustomerAddr2.trim(), city: newCustomerCity.trim(), country: newCustomerCountry }) ||
                             "No address added"}
                         </span>
                       </div>
@@ -2608,12 +2616,14 @@ export default function PosPage() {
                       edge. This column stretches to match the taller left
                       column, so there's already clear room below for that
                       dropdown to open into without extra spacing. */}
-                  <FormGroup>
-                    <div className="mt-4">
-                      <Label>City</Label>
-                      <CityPicker value={newCustomerCity} onChange={setNewCustomerCity} />
-                    </div>
-                  </FormGroup>
+                  <div className="mt-4 space-y-4">
+                    <CountryCityFields
+                      country={newCustomerCountry}
+                      onCountry={setNewCustomerCountry}
+                      city={newCustomerCity}
+                      onCity={setNewCustomerCity}
+                    />
+                  </div>
                 </div>
               </div>
         </Modal>
@@ -2646,10 +2656,19 @@ export default function PosPage() {
                       <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm">
                         <p className="font-medium text-gray-900">{selectedCustomer?.name}</p>
                         <p className="text-gray-700 mt-1">
-                          {[defaultAddr.address_line1, defaultAddr.address_line2, defaultAddr.city].filter(Boolean).join(", ") || "—"}
+                          {addressText(defaultAddr) || "—"}
                         </p>
                         {selectedCustomer?.phone && <p className="text-gray-500 mt-1">{selectedCustomer.phone}</p>}
                       </div>
+                      {isInternational(defaultAddr.country) && (
+                        <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                          <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                          <p className="text-xs text-amber-800">
+                            This address is in {defaultAddr.country?.trim()}. {partnerLabel(deliveryPartner)} delivers within Sri Lanka only — go back and
+                            choose an international courier for this order.
+                          </p>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <>
@@ -2667,10 +2686,7 @@ export default function PosPage() {
                         <Label>Address line 2</Label>
                         <Input value={newAddrLine2} onChange={(e) => setNewAddrLine2(e.target.value)} />
                       </FormGroup>
-                      <FormGroup>
-                        <Label>City</Label>
-                        <CityPicker value={newAddrCity} onChange={setNewAddrCity} />
-                      </FormGroup>
+                      <CountryCityFields country={newAddrCountry} onCountry={setNewAddrCountry} city={newAddrCity} onCity={setNewAddrCity} />
                     </>
                   )}
                   {addressCheckError && <ErrorText>{addressCheckError}</ErrorText>}

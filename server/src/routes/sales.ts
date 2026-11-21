@@ -679,11 +679,11 @@ salesRouter.get(
 
     // Online/COD orders ship somewhere — pull that delivery address in
     // too, so a receipt for one of these can show where it was sent.
-    let delivery_address: { address_line1: string | null; address_line2: string | null; city: string | null } | null = null;
+    let delivery_address: { address_line1: string | null; address_line2: string | null; city: string | null; country: string | null } | null = null;
     if (sale.sale_type === "online") {
       delivery_address = db
         .prepare(
-          `SELECT customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city
+          `SELECT customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city, customer_addresses.country
            FROM deliveries
            LEFT JOIN customer_addresses ON customer_addresses.id = deliveries.address_id
            WHERE deliveries.sale_id = ?`

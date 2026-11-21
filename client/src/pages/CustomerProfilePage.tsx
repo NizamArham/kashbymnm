@@ -6,7 +6,8 @@ import { api, ApiRequestError } from "../lib/api";
 import { Customer, CustomerAddress, BankAccount, CustomerGender } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { Card, Input, Button, ErrorText, SuccessText, Label, FormGroup, Dropdown, DatePicker, HelpHint, Badge, Modal, ActionMenu, TabToggle, MoneyInput } from "../components/ui";
-import { CityPicker } from "../components/CityPicker";
+import { CountryCityFields } from "../components/CountryCityFields";
+import { addressText } from "../lib/address";
 import LoyaltyAdjustModal from "../components/LoyaltyAdjustModal";
 import StoreCreditRefundModal from "../components/StoreCreditRefundModal";
 import StoreCreditGrantModal from "../components/StoreCreditGrantModal";
@@ -207,7 +208,7 @@ export default function CustomerProfilePage() {
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
 
   const [showAddAddress, setShowAddAddress] = useState(false);
-  const [newAddr, setNewAddr] = useState({ address_line1: "", address_line2: "", city: "" });
+  const [newAddr, setNewAddr] = useState({ address_line1: "", address_line2: "", city: "", country: "" });
   const [addrError, setAddrError] = useState<string | null>(null);
 
   const [showAddBankAccount, setShowAddBankAccount] = useState(false);
@@ -286,7 +287,7 @@ export default function CustomerProfilePage() {
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
-  const [editAddr, setEditAddr] = useState({ address_line1: "", address_line2: "", city: "" });
+  const [editAddr, setEditAddr] = useState({ address_line1: "", address_line2: "", city: "", country: "" });
   const [editAddrError, setEditAddrError] = useState<string | null>(null);
 
   const tabParam = searchParams.get("tab");
@@ -672,9 +673,10 @@ export default function CustomerProfilePage() {
         address_line1: newAddr.address_line1.trim() || undefined,
         address_line2: newAddr.address_line2.trim() || undefined,
         city: newAddr.city.trim() || undefined,
+        country: newAddr.country.trim() || undefined,
         is_default: false,
       });
-      setNewAddr({ address_line1: "", address_line2: "", city: "" });
+      setNewAddr({ address_line1: "", address_line2: "", city: "", country: "" });
       setShowAddAddress(false);
       refresh();
     } catch (err) {
@@ -691,7 +693,7 @@ export default function CustomerProfilePage() {
 
   function startEditAddress(a: CustomerAddress) {
     setEditingAddressId(a.id);
-    setEditAddr({ address_line1: a.address_line1 ?? "", address_line2: a.address_line2 ?? "", city: a.city ?? "" });
+    setEditAddr({ address_line1: a.address_line1 ?? "", address_line2: a.address_line2 ?? "", city: a.city ?? "", country: a.country ?? "" });
     setEditAddrError(null);
   }
 
@@ -711,6 +713,7 @@ export default function CustomerProfilePage() {
         address_line1: editAddr.address_line1.trim() || undefined,
         address_line2: editAddr.address_line2.trim() || undefined,
         city: editAddr.city.trim() || undefined,
+        country: editAddr.country.trim(),
       });
       setEditingAddressId(null);
       refresh();
@@ -1107,7 +1110,7 @@ export default function CustomerProfilePage() {
                                     {customer.addresses?.map((a) =>
                                       editingAddressId === a.id ? (
                                         <div key={a.id} className="bg-gray-50 border border-gray-200 rounded-xl p-3">
-                                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                             <FormGroup>
                                               <Label>Address line 1</Label>
                                               <Input
@@ -1122,10 +1125,12 @@ export default function CustomerProfilePage() {
                                                 onChange={(e) => setEditAddr((f) => ({ ...f, address_line2: e.target.value }))}
                                               />
                                             </FormGroup>
-                                            <FormGroup>
-                                              <Label>City</Label>
-                                              <CityPicker value={editAddr.city} onChange={(v) => setEditAddr((f) => ({ ...f, city: v }))} />
-                                            </FormGroup>
+                                            <CountryCityFields
+                                              country={editAddr.country}
+                                              onCountry={(v) => setEditAddr((f) => ({ ...f, country: v }))}
+                                              city={editAddr.city}
+                                              onCity={(v) => setEditAddr((f) => ({ ...f, city: v }))}
+                                            />
                                           </div>
                                           {editAddrError && <ErrorText>{editAddrError}</ErrorText>}
                                           <div className="flex justify-end gap-2 mt-3">
@@ -1140,7 +1145,7 @@ export default function CustomerProfilePage() {
                                       ) : (
                                         <div key={a.id} className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3 py-2 text-sm">
                                           <span className="text-gray-700">
-                                            {[a.address_line1, a.address_line2, a.city].filter(Boolean).join(", ") || "—"}
+                                            {addressText(a) || "—"}
                                           </span>
                                           <div className="flex items-center gap-3 flex-shrink-0">
                                             {a.is_default ? (
@@ -1165,7 +1170,7 @@ export default function CustomerProfilePage() {
 
                                 {showAddAddress && (
                                   <div className="mt-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                       <FormGroup>
                                         <Label>Address line 1</Label>
                                         <Input value={newAddr.address_line1} onChange={(e) => setNewAddr((f) => ({ ...f, address_line1: e.target.value }))} />
@@ -1174,10 +1179,12 @@ export default function CustomerProfilePage() {
                                         <Label>Address line 2</Label>
                                         <Input value={newAddr.address_line2} onChange={(e) => setNewAddr((f) => ({ ...f, address_line2: e.target.value }))} />
                                       </FormGroup>
-                                      <FormGroup>
-                                        <Label>City</Label>
-                                        <CityPicker value={newAddr.city} onChange={(v) => setNewAddr((f) => ({ ...f, city: v }))} />
-                                      </FormGroup>
+                                      <CountryCityFields
+                                        country={newAddr.country}
+                                        onCountry={(v) => setNewAddr((f) => ({ ...f, country: v }))}
+                                        city={newAddr.city}
+                                        onCity={(v) => setNewAddr((f) => ({ ...f, city: v }))}
+                                      />
                                     </div>
                                     {addrError && <ErrorText>{addrError}</ErrorText>}
                                     <div className="flex justify-end gap-2 mt-3">
