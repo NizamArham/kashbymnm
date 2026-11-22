@@ -78,7 +78,11 @@ export type AuditAction =
   | "attendance_mark"
   | "attendance_mark_all"
   | "attendance_clear"
-  | "attendance_tracking";
+  | "attendance_tracking"
+  | "stock_recount_done"
+  | "stock_recount_resolved"
+  | "stock_recount_skipped"
+  | "stock_recount_changed";
 
 export function logAudit(
   actor: AuthUser,
