@@ -30,6 +30,7 @@ import { deliveryPartnersRouter } from "./routes/deliveryPartners";
 import { webhooksRouter } from "./routes/webhooks";
 import { exchangesRouter } from "./routes/exchanges";
 import { stockRecountsRouter } from "./routes/stockRecounts";
+import { shrinkageRouter } from "./routes/shrinkage";
 import { returnPickupsRouter } from "./routes/returnPickups";
 import { manualItemsRouter } from "./routes/manualItems";
 import { startCourierSync } from "./lib/courierSync";
@@ -91,6 +92,7 @@ app.use("/api/gift-vouchers", giftVouchersRouter);
 app.use("/api/delivery-partners", deliveryPartnersRouter);
 app.use("/api/exchanges", exchangesRouter);
 app.use("/api/stock-recounts", stockRecountsRouter);
+app.use("/api/shrinkage", shrinkageRouter);
 app.use("/api/return-pickups", returnPickupsRouter);
 app.use("/api/manual-items", manualItemsRouter);
 // Called by outside services rather than logged-in staff, so each route

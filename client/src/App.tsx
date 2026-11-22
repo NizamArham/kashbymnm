@@ -10,6 +10,7 @@ import InventoryCategoriesPage from "./pages/InventoryCategoriesPage";
 import AddProductPage from "./pages/AddProductPage";
 import ManageProductsPage from "./pages/ManageProductsPage";
 import StockRecountPage from "./pages/StockRecountPage";
+import StockShrinkagePage from "./pages/StockShrinkagePage";
 import AddCustomerPage from "./pages/AddCustomerPage";
 import WaybillGeneratorPage from "./pages/WaybillGeneratorPage";
 import SupplierProfilePage from "./pages/SupplierProfilePage";
@@ -90,6 +91,14 @@ export default function App() {
         <Route path="/borrowed" element={<BorrowedItemsPage />} />
         <Route path="/inventory" element={<InventoryCategoriesPage />} />
         <Route path="/inventory/categories" element={<Navigate to="/inventory" replace />} />
+        <Route
+          path="/inventory/shrinkage"
+          element={
+            <ProtectedRoute adminOnly>
+              <StockShrinkagePage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/inventory/recount"
           element={
