@@ -16,6 +16,7 @@ import { SupplierPayment, SupplierBalance, Supplier, Purchase, BankAccount } fro
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Table, Th, Td, Dropdown, EmptyState, DateRangePicker, DatePicker, HelpHint, TabToggle, Modal, MoneyInput } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
+import AddBankAccountForm from "../components/AddBankAccountForm";
 
 export default function SupplierPaymentsPage() {
   const navigate = useNavigate();
@@ -60,6 +61,9 @@ export default function SupplierPaymentsPage() {
   // the plain supplier list doesn't carry bank accounts.
   const [supplierBankAccounts, setSupplierBankAccounts] = useState<BankAccount[]>([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
+  // Bank details can be added right here, so there is no trip to the Suppliers page: shown straight away when there are none yet, and behind
+  // "+ Add another account" when there are some.
+  const [addingBank, setAddingBank] = useState(false);
 
   // Pay a supplier by cheque — a LIST of one or more, mixing in-hand
   // (searched by number, same pattern as looking up a purchase/sale by
@@ -198,6 +202,7 @@ export default function SupplierPaymentsPage() {
   // coming from their profile page — so the picker never claims "no account on file" for a supplier that has one.
   async function loadSupplierBankAccounts(id: string) {
     setSupplierBankAccounts([]);
+    setAddingBank(false);
     if (!id) return;
     try {
       const full = await api.get<Supplier>(`/suppliers/${id}`);
@@ -355,7 +360,7 @@ export default function SupplierPaymentsPage() {
       return;
     }
     if (method === "bank_transfer" && !selectedBankAccountId) {
-      setFormError("Select which bank account this is going to");
+      setFormError("Pick the account to send it to.");
       return;
     }
     if (pickedPurchases.length > 0) {
@@ -704,41 +709,62 @@ export default function SupplierPaymentsPage() {
 
                     {method === "bank_transfer" && (
                       <div className="border border-gray-200 rounded-xl p-3">
-                        <p className="text-xs text-gray-500 mb-2">Pick which of this supplier's accounts the money is going to.</p>
                         {!supplierId ? (
-                          <p className="text-xs text-gray-500">Select a supplier first.</p>
-                        ) : supplierBankAccounts.length === 0 ? (
-                          <p className="text-xs text-amber-600">
-                            No bank account on file for this supplier — add one from the Suppliers page before paying by bank transfer.
-                          </p>
+                          <p className="text-xs text-gray-500">Pick a supplier first.</p>
                         ) : (
-                          <div className="space-y-2">
-                            {supplierBankAccounts.map((a) => (
-                              <label
-                                key={a.id}
-                                className={`flex items-start gap-2 border rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
-                                  String(a.id) === selectedBankAccountId ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"
-                                }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name="supplier-bank-account"
-                                  checked={String(a.id) === selectedBankAccountId}
-                                  onChange={() => setSelectedBankAccountId(String(a.id))}
-                                  className="mt-0.5"
+                          <>
+                            <p className="mb-2 text-xs font-medium text-gray-700">Send to</p>
+                            {supplierBankAccounts.length > 0 && (
+                              <div className="space-y-2">
+                                {supplierBankAccounts.map((a) => (
+                                  <label
+                                    key={a.id}
+                                    className={`flex items-start gap-2 border rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
+                                      String(a.id) === selectedBankAccountId ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="supplier-bank-account"
+                                      checked={String(a.id) === selectedBankAccountId}
+                                      onChange={() => setSelectedBankAccountId(String(a.id))}
+                                      className="mt-0.5"
+                                    />
+                                    <div>
+                                      <p className="font-medium text-gray-900">
+                                        {a.bank_name} {a.is_default === 1 && <span className="text-xs text-green-600 font-normal">(default)</span>}
+                                      </p>
+                                      <p className="text-xs text-gray-500">
+                                        {a.account_name} — {a.account_number}
+                                        {a.branch ? ` — ${a.branch}` : ""}
+                                      </p>
+                                    </div>
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                            {supplierBankAccounts.length > 0 && !addingBank && (
+                              <button type="button" onClick={() => setAddingBank(true)} className="mt-2 text-xs text-gray-600 underline hover:text-gray-900">
+                                + Add another account
+                              </button>
+                            )}
+                            {(addingBank || supplierBankAccounts.length === 0) && (
+                              <div className={supplierBankAccounts.length > 0 ? "mt-2" : ""}>
+                                {supplierBankAccounts.length === 0 && <p className="mb-2 text-xs text-gray-500">No bank details yet — add them here.</p>}
+                                <AddBankAccountForm
+                                  endpoint={`/suppliers/${supplierId}/bank-accounts`}
+                                  makeDefault={supplierBankAccounts.length === 0}
+                                  onCancel={supplierBankAccounts.length > 0 ? () => setAddingBank(false) : undefined}
+                                  onSaved={(account) => {
+                                    // Saved to the supplier: use it for this payment straight away.
+                                    setSupplierBankAccounts((list) => [...list, account as BankAccount]);
+                                    setSelectedBankAccountId(String(account.id));
+                                    setAddingBank(false);
+                                  }}
                                 />
-                                <div>
-                                  <p className="font-medium text-gray-900">
-                                    {a.bank_name} {a.is_default === 1 && <span className="text-xs text-green-600 font-normal">(default)</span>}
-                                  </p>
-                                  <p className="text-xs text-gray-500">
-                                    {a.account_name} — {a.account_number}
-                                    {a.branch ? ` — ${a.branch}` : ""}
-                                  </p>
-                                </div>
-                              </label>
-                            ))}
-                          </div>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     )}

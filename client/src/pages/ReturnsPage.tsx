@@ -221,7 +221,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
   }, [splits]);
   // Only an item with something actually paid for can be refunded in cash or bank (so only then is a refund method needed).
   const hasRefundLine = Array.from(selectedItemIds).some((id) => lineConfigs[id]?.resolution === "refund" && !onlyCancelsDebt(splits[id]));
-  const { accounts: refundAccounts, defaultId: defaultRefundAccount } = useCustomerBankAccounts(
+  const { accounts: refundAccounts, defaultId: defaultRefundAccount, reload: reloadRefundAccounts } = useCustomerBankAccounts(
     sale?.customer_id,
     isAdmin && hasRefundLine && refundMethod === "bank_transfer"
   );
@@ -808,6 +808,11 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                 accountId={refundAccountId}
                 onAccount={setRefundAccountId}
                 name="request-refund-account"
+                customerId={sale?.customer_id}
+                onAdded={(a) => {
+                  reloadRefundAccounts();
+                  setRefundAccountId(String(a.id));
+                }}
               />
             </div>
           )}

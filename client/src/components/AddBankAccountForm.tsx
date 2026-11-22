@@ -1,0 +1,80 @@
+import { useEffect, useState } from "react";
+import { api, ApiRequestError } from "../lib/api";
+import { Button, ErrorText, Input } from "./ui";
+
+export interface SavedBankAccount {
+  id: number;
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+  branch?: string | null;
+  is_default: number;
+}
+
+// Bank details typed in right where they are needed (a supplier payment, a customer refund) instead of on another page. They are saved to
+// the person's record, so they are there next time too. `endpoint` is where the account is saved, e.g. /suppliers/7/bank-accounts.
+export default function AddBankAccountForm({
+  endpoint,
+  makeDefault,
+  onSaved,
+  onCancel,
+}: {
+  endpoint: string;
+  // The first account a person has becomes their default.
+  makeDefault: boolean;
+  onSaved: (account: SavedBankAccount) => void;
+  // Left out when there is nothing to go back to (no account exists yet).
+  onCancel?: () => void;
+}) {
+  const [bank, setBank] = useState("");
+  const [holder, setHolder] = useState("");
+  const [number, setNumber] = useState("");
+  const [branch, setBranch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [bank, holder, number]);
+
+  async function save() {
+    if (!bank.trim() || !holder.trim() || !number.trim()) {
+      setError("Bank, account holder and account number are needed.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await api.post<SavedBankAccount>(endpoint, {
+        bank_name: bank.trim(),
+        account_name: holder.trim(),
+        account_number: number.trim(),
+        ...(branch.trim() ? { branch: branch.trim() } : {}),
+        is_default: makeDefault,
+      });
+      onSaved(created);
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "Couldn't save the bank details");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Input placeholder="Bank" value={bank} onChange={(e) => setBank(e.target.value)} />
+        <Input placeholder="Branch (optional)" value={branch} onChange={(e) => setBranch(e.target.value)} />
+      </div>
+      <Input placeholder="Account holder name" value={holder} onChange={(e) => setHolder(e.target.value)} />
+      <Input placeholder="Account number" value={number} onChange={(e) => setNumber(e.target.value)} />
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="flex gap-2">
+        <Button size="sm" variant="primary" onClick={save} disabled={busy}>
+          {busy ? "Saving…" : "Save & use"}
+        </Button>
+        {onCancel && (
+          <Button size="sm" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiRequestError } from "../lib/api";
-import { Button, ErrorText, FormGroup, Input, Label } from "./ui";
+import { api } from "../lib/api";
+import AddBankAccountForm from "./AddBankAccountForm";
+import { FormGroup, Label } from "./ui";
 
 export interface BankAccount {
   id: number;
@@ -83,7 +84,6 @@ export default function RefundMethodPicker({
           {noAccounts && !(customerId && onAdded) && (
             <p className="text-xs text-amber-600">No bank account on file for this customer — add one on the Customers page, or refund in cash.</p>
           )}
-          {noAccounts && customerId && onAdded && !adding && <p className="mb-1.5 text-xs text-amber-600">No bank details on file for this customer yet.</p>}
           {accounts.length > 0 && (
             <div className="space-y-1.5">
               {accounts.map((a) => (
@@ -107,77 +107,26 @@ export default function RefundMethodPicker({
               ))}
             </div>
           )}
-          {customerId && onAdded && !adding && (
+          {customerId && onAdded && !adding && !noAccounts && (
             <button type="button" onClick={() => setAdding(true)} className="mt-1.5 text-xs text-gray-600 underline hover:text-gray-900">
-              + Add bank details
+              + Add another account
             </button>
           )}
-          {customerId && onAdded && adding && (
-            <AddBankAccount
-              customerId={customerId}
-              makeDefault={noAccounts}
-              onCancel={() => setAdding(false)}
-              onSaved={(account) => {
-                setAdding(false);
-                onAdded(account);
-              }}
-            />
+          {customerId && onAdded && (adding || noAccounts) && (
+            <div className={accounts.length > 0 ? "mt-2" : ""}>
+              <AddBankAccountForm
+                endpoint={`/customers/${customerId}/bank-accounts`}
+                makeDefault={noAccounts}
+                onCancel={noAccounts ? undefined : () => setAdding(false)}
+                onSaved={(account) => {
+                  setAdding(false);
+                  onAdded(account);
+                }}
+              />
+            </div>
           )}
         </>
       )}
     </FormGroup>
-  );
-}
-
-// The customer's bank details, saved to their record (so they're there next time too).
-function AddBankAccount({ customerId, makeDefault, onCancel, onSaved }: { customerId: number; makeDefault: boolean; onCancel: () => void; onSaved: (a: BankAccount) => void }) {
-  const [bank, setBank] = useState("");
-  const [holder, setHolder] = useState("");
-  const [number, setNumber] = useState("");
-  const [branch, setBranch] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [bank, holder, number]);
-
-  async function save() {
-    if (!bank.trim() || !holder.trim() || !number.trim()) {
-      setError("Bank, account holder and account number are all needed.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const created = await api.post<BankAccount>(`/customers/${customerId}/bank-accounts`, {
-        bank_name: bank.trim(),
-        account_name: holder.trim(),
-        account_number: number.trim(),
-        ...(branch.trim() ? { branch: branch.trim() } : {}),
-        is_default: makeDefault,
-      });
-      onSaved(created);
-    } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "Couldn't save the bank details");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="mt-2 space-y-2 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
-      <div className="grid grid-cols-2 gap-2">
-        <Input placeholder="Bank" value={bank} onChange={(e) => setBank(e.target.value)} />
-        <Input placeholder="Branch (optional)" value={branch} onChange={(e) => setBranch(e.target.value)} />
-      </div>
-      <Input placeholder="Account holder name" value={holder} onChange={(e) => setHolder(e.target.value)} />
-      <Input placeholder="Account number" value={number} onChange={(e) => setNumber(e.target.value)} />
-      {error && <ErrorText>{error}</ErrorText>}
-      <div className="flex gap-2">
-        <Button size="sm" variant="primary" onClick={save} disabled={busy}>
-          {busy ? "Saving…" : "Save bank details"}
-        </Button>
-        <Button size="sm" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
-    </div>
   );
 }

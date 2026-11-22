@@ -18,7 +18,7 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
   const [accountId, setAccountId] = useState("");
   // An item that was never paid for (a credit order) only cancels what is owed: nothing is paid back, so there is no refund method to choose.
   const debtOnly = pending && onlyCancelsDebt(r);
-  const { accounts, defaultId } = useCustomerBankAccounts(r.customer_id, pending && r.resolution === "refund" && !debtOnly && method === "bank_transfer");
+  const { accounts, defaultId, reload } = useCustomerBankAccounts(r.customer_id, pending && r.resolution === "refund" && !debtOnly && method === "bank_transfer");
   useEffect(() => {
     if (method === "bank_transfer") setAccountId((cur) => cur || defaultId);
   }, [method, defaultId]);
@@ -133,7 +133,19 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
             reasonRequired={r.is_admin_override === 1}
             approveExtras={
               r.resolution === "refund" && !debtOnly ? (
-                <RefundMethodPicker method={method} onMethod={setMethod} accounts={accounts} accountId={accountId} onAccount={setAccountId} name={`refund-account-${r.id}`} />
+                <RefundMethodPicker
+                  method={method}
+                  onMethod={setMethod}
+                  accounts={accounts}
+                  accountId={accountId}
+                  onAccount={setAccountId}
+                  name={`refund-account-${r.id}`}
+                  customerId={r.customer_id}
+                  onAdded={(a) => {
+                    reload();
+                    setAccountId(String(a.id));
+                  }}
+                />
               ) : undefined
             }
             onApprove={approve}
