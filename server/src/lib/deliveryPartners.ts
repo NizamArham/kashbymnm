@@ -12,6 +12,22 @@ import { db } from "../db/connection";
   }
 }
 
+// A parcel going abroad has no Sri Lankan tariff to price it by — its courier charge is unknown until the courier quotes it, so
+// checkout leaves it unpriced and the order carries `charge_pending` until it is entered (PUT /api/deliveries/:id/charge). Added
+// here, once, for databases created before it existed.
+{
+  const cols = db.prepare(`PRAGMA table_info(deliveries)`).all() as { name: string }[];
+  if (cols.length > 0 && !cols.some((c) => c.name === "charge_pending")) {
+    db.exec(`ALTER TABLE deliveries ADD COLUMN charge_pending INTEGER NOT NULL DEFAULT 0`);
+  }
+}
+
+// An address with a country that isn't Sri Lanka is an overseas one (no country means a Sri Lankan address).
+export function isOverseasCountry(country: string | null | undefined): boolean {
+  const name = (country ?? "").trim();
+  return !!name && name.replace(/\s+/g, "").toLowerCase() !== "srilanka";
+}
+
 export interface DeliveryPartnerRow {
   code: string;
   name: string;
@@ -67,6 +83,10 @@ export function calculateDeliveryFee(
 // The fare may be left out when the ride isn't booked yet (billing or
 // credit first, Flash later). Until it's entered the order is "awaiting
 // fare" — nothing is charged for delivery and it can't be packed.
+// A courier parcel going ABROAD isn't priced from the tariff at all (that is a
+// Sri Lankan price): nothing is charged for delivery at checkout and the order is
+// flagged "awaiting charge" until the charge is entered by hand. It can still be
+// packed meanwhile. 'Free delivery' stays free.
 export type OnDemandPaidBy = "customer" | "shop" | "rider_direct";
 
 export function planDelivery(
@@ -76,9 +96,11 @@ export function planDelivery(
     delivery_fare?: number;
     delivery_paid_by?: OnDemandPaidBy;
   },
-  partner: DeliveryPartnerRow | undefined
+  partner: DeliveryPartnerRow | undefined,
+  opts: { abroad?: boolean } = {}
 ) {
   const isOnDemand = partner?.kind === "on_demand";
+  const awaitingCharge = !!opts.abroad && !isOnDemand && !data.is_free_delivery;
   const choice: OnDemandPaidBy = data.delivery_paid_by ?? "customer";
   const riderDirect = isOnDemand && choice === "rider_direct";
   const knownFare = data.delivery_fare && data.delivery_fare > 0 ? data.delivery_fare : null;
@@ -89,6 +111,17 @@ export function planDelivery(
     ? paidBy === "shop"
       ? 0
       : actualFare ?? 0
+    : awaitingCharge
+    ? 0
     : calculateDeliveryFee(data.package_weight_kg, data.is_free_delivery, partner);
-  return { isOnDemand, paidBy, riderDirect, actualFare, awaitingFare: isOnDemand && !riderDirect && actualFare === null, isFree, fee };
+  return {
+    isOnDemand,
+    paidBy,
+    riderDirect,
+    actualFare,
+    awaitingFare: isOnDemand && !riderDirect && actualFare === null,
+    awaitingCharge,
+    isFree,
+    fee,
+  };
 }

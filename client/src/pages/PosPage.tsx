@@ -25,6 +25,7 @@ import {
   Receipt,
   MessageCircle,
   ChevronUp,
+  Globe,
 } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { InventoryUnit, Customer, SaleType, CustomerAddress, Coupon, CustomerGender, Sale } from "../lib/types";
@@ -420,10 +421,17 @@ export default function PosPage() {
   // it's known.
   const deliveryIsFree = isOnDemand ? deliveryPaidBy === "shop" : isFreeDelivery;
   const fareAwaited = isOnDemand && deliveryPaidBy !== "rider_direct" && deliveryFareLater;
+  // A parcel going abroad isn't priced from a Sri Lankan tariff: nothing is charged for delivery at checkout, and the courier's real charge is
+  // added from Shipments once it is known. The server decides the same from the customer's default address.
+  const shipAddress = selectedCustomer?.addresses?.find((a) => a.is_default === 1);
+  const overseasCountry = saleType === "online" && !isOnDemand && isInternational(shipAddress?.country) ? shipAddress!.country!.trim() : null;
+  const chargeLater = !!overseasCountry && !isFreeDelivery;
   const deliveryFee = isOnDemand
     ? deliveryIsFree || deliveryPaidBy === "rider_direct" || fareAwaited
       ? 0
       : fareAmount
+    : chargeLater
+    ? 0
     : calculateDeliveryFee(parseFloat(packageWeight) || 0, isFreeDelivery, selectedPartner);
   const advanceAmount = parseFloat(advancePaid) || 0;
   // On a credit online order, the product price is tracked as balance
@@ -1207,6 +1215,12 @@ export default function PosPage() {
         setAddressCheckError(err instanceof ApiRequestError ? err.message : "Failed to save this address");
         return;
       }
+      // Take the saved address into the sale, so an overseas one is known to the review that follows.
+      try {
+        setSelectedCustomer(await api.get<Customer>(`/customers/${selectedCustomer.id}`));
+      } catch {
+        // the server works it out from the saved address anyway
+      }
     }
 
     setShowAddressCheck(false);
@@ -1342,7 +1356,13 @@ export default function PosPage() {
       };
       const sale = await runWithApproval((approval) => api.post<{ invoice: string }>("/sales", salePayload, { approval }));
 
-      setCheckoutSuccess(`Sale complete — ${sale.invoice}${saleType === "online" ? ". A pending delivery was created automatically." : "."}`);
+      setCheckoutSuccess(
+        `Sale complete — ${sale.invoice}${
+          saleType === "online"
+            ? `. A pending delivery was created automatically.${chargeLater ? " International order — add its delivery charge from Shipments once the courier quotes it." : ""}`
+            : "."
+        }`
+      );
       clearDraftSale();
       setEditingQuotation(null);
       setStaleUnitIds(new Set());
@@ -1726,6 +1746,18 @@ export default function PosPage() {
                         </FormGroup>
                       )}
                     </div>
+
+                    {overseasCountry && (
+                      <div className="mt-1 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                        <Globe size={13} className="mt-0.5 flex-shrink-0 text-amber-600" />
+                        <p className="text-xs text-amber-800">
+                          <span className="font-medium">International order — {overseasCountry}.</span>{" "}
+                          {isFreeDelivery
+                            ? "Delivery is free for the customer."
+                            : "The delivery charge isn't worked out here. Add it from Shipments once the courier quotes it."}
+                        </p>
+                      </div>
+                    )}
 
                     {isOnDemand && <OnDemandPaidByPicker value={onDemandFare} onChange={fareChange} />}
                   </div>
@@ -2130,6 +2162,8 @@ export default function PosPage() {
                             ? `Delivery fare (${selectedPartner?.name}${
                                 deliveryPaidBy === "rider_direct" ? " — customer pays the rider" : fareAwaited ? " — to be confirmed" : ""
                               })`
+                            : chargeLater
+                            ? `Delivery charge (international — ${overseasCountry})`
                             : `Delivery fee (${(selectedPartner?.base_fee ?? 450).toLocaleString()} first kg + ${(selectedPartner?.extra_kg_fee ?? 100).toLocaleString()}/extra kg)`}
                         </span>
                         <span>
@@ -2139,6 +2173,8 @@ export default function PosPage() {
                             ? "Not charged"
                             : fareAwaited
                             ? "On hold"
+                            : chargeLater
+                            ? "Added later"
                             : `Rs. ${deliveryFee.toLocaleString()}`}
                         </span>
                       </div>
@@ -2738,8 +2774,9 @@ export default function PosPage() {
                         <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                           <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
                           <p className="text-xs text-amber-800">
-                            This address is in {defaultAddr.country?.trim()}. {partnerLabel(deliveryPartner)} delivers within Sri Lanka only — go back and
-                            choose an international courier for this order.
+                            This address is in {defaultAddr.country?.trim()}. Make sure {partnerLabel(deliveryPartner)} ships there — if not, go back and choose
+                            an international courier. The delivery charge isn't worked out at checkout for an international order: add it from Shipments once the
+                            courier quotes it.
                           </p>
                         </div>
                       )}
@@ -2899,6 +2936,8 @@ export default function PosPage() {
                           ? "Customer pays the rider"
                           : fareAwaited
                           ? "To be confirmed"
+                          : chargeLater
+                          ? "Added later (international)"
                           : `Rs. ${deliveryFee.toLocaleString()}`}
                       </span>
                     </div>

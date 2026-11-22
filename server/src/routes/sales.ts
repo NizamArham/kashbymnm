@@ -6,7 +6,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole, AuthUser } from "../lib/auth";
 import { requireAdminOrApproval, approveIfNeeded, recordedByAdmin, actorOf } from "../lib/approval";
 import { logAudit } from "../lib/auditLog";
-import { getPartner, planDelivery, DeliveryPartnerRow } from "../lib/deliveryPartners";
+import { getPartner, planDelivery, isOverseasCountry, DeliveryPartnerRow } from "../lib/deliveryPartners";
 import { storeCreditSources } from "../lib/storeCreditSources";
 import { loyaltyBalance } from "../lib/loyalty";
 import {
@@ -637,7 +637,7 @@ salesRouter.get(
                 delivery_partners.kind as delivery_partner_kind,
                 deliveries.delivery_fee, deliveries.is_free_delivery as delivery_is_free,
                 deliveries.delivery_paid_by, deliveries.actual_fare as delivery_actual_fare,
-                deliveries.rider_direct as delivery_rider_direct, ${LIVE_COD_SQL} as delivery_cod_amount, ${RETURNED_OFF_SQL},
+                deliveries.rider_direct as delivery_rider_direct, deliveries.charge_pending as delivery_charge_pending, ${LIVE_COD_SQL} as delivery_cod_amount, ${RETURNED_OFF_SQL},
                 deliveries.fee_paid as delivery_fee_paid, deliveries.pickup_prepaid as delivery_pickup_prepaid, deliveries.delivery_status,
                 deliveries.tracking_number as delivery_tracking_number, deliveries.waybill_number as delivery_waybill_number,
                 deliveries.packed_at as delivery_packed_at, deliveries.dispatched_at as delivery_dispatched_at,
@@ -835,7 +835,16 @@ salesRouter.post(
     // Store credit, cash/change, and the resulting payment_status —
     // validated against the customer's REAL store credit balance, never
     // trusted as a client-supplied number.
-    const deliveryPlan = data.sale_type === "online" ? planDelivery(data, partner) : null;
+    // A parcel going abroad is priced by hand later, not from a Sri Lankan tariff: the address it will go to is the customer's default
+    // one (an exchange goes back to the old door and is left as it was).
+    let abroad = false;
+    if (data.sale_type === "online" && data.customer_id && !data.exchange) {
+      const shipTo = db.prepare(`SELECT country FROM customer_addresses WHERE customer_id = ? AND is_default = 1 LIMIT 1`).get(data.customer_id) as
+        | { country: string | null }
+        | undefined;
+      abroad = isOverseasCountry(shipTo?.country);
+    }
+    const deliveryPlan = data.sale_type === "online" ? planDelivery(data, partner, { abroad }) : null;
 
     // An exchange can be paid up front (a bank transfer, say) instead of at the door. What's due before the old items
     // come back is the order less their value, plus the delivery fee and the customer's share of the pickup charge —
@@ -1049,8 +1058,8 @@ salesRouter.post(
           `INSERT INTO deliveries
              (sale_id, address_id, delivery_status, delivery_partner, package_weight_kg,
               is_free_delivery, delivery_fee, cod_amount, tracking_number, delivery_paid_by, actual_fare, rider_direct, fee_paid,
-              pickup_collected, pickup_prepaid, notes)
-           VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              pickup_collected, pickup_prepaid, notes, charge_pending)
+           VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           saleId,
           defaultAddressId,
@@ -1077,7 +1086,8 @@ salesRouter.post(
                     `${s.product_title ?? "item"}${[s.size, s.color].filter(Boolean).length ? ` (${[s.size, s.color].filter(Boolean).join(", ")})` : ""} from ${s.invoice}`
                 )
                 .join("; ")}`
-            : null
+            : null,
+          deliveryPlan!.awaitingCharge ? 1 : 0
         );
 
         if (exchangePlan) {

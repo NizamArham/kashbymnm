@@ -226,7 +226,10 @@ export function deliveryBreakdown(sale: Sale) {
 // read as "free". Null when deliveryBreakdown has a charge to show anyway,
 // or the delivery is free for the customer.
 export function deliveryNotice(sale: Sale): { value: string; text: string } | null {
-  if (sale.status === "quotation" || sale.sale_type !== "online" || sale.delivery_partner_kind !== "on_demand") return null;
+  if (sale.status === "quotation" || sale.sale_type !== "online") return null;
+  // A parcel going abroad isn't priced at checkout — its delivery charge is added by hand once the courier quotes it.
+  if (sale.delivery_charge_pending) return { value: "To be confirmed", text: "Delivery charge to be confirmed" };
+  if (sale.delivery_partner_kind !== "on_demand") return null;
   if (sale.delivery_rider_direct) return { value: "Pay the rider direct", text: "Customer pays the rider directly" };
   if (sale.delivery_actual_fare == null && sale.delivery_paid_by !== "shop" && !sale.delivery_is_free) {
     return { value: "To be confirmed", text: "Delivery fare to be confirmed" };

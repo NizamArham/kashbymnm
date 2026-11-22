@@ -8,7 +8,7 @@ import { applyReturnCharge } from "./courierReconciliation";
 import { citypakCreateOrder } from "../lib/citypak";
 import { fardarCreateParcel, fardarCityName, postalCodeOf } from "../lib/fardar";
 import { syncCitypak } from "../lib/courierSync";
-import { getPartner, planDelivery, OnDemandPaidBy } from "../lib/deliveryPartners";
+import { getPartner, planDelivery, isOverseasCountry, OnDemandPaidBy } from "../lib/deliveryPartners";
 import { logAudit } from "../lib/auditLog";
 import { cancelExchangeForSale, exchangeForSale, recentExchangesBySale, restockSaleUnits } from "../lib/exchanges";
 import { liveCod } from "../lib/deliveryCod";
@@ -513,6 +513,7 @@ deliveriesRouter.put(
       `UPDATE deliveries
        SET delivery_partner = ?, delivery_fee = ?, cod_amount = ?, is_free_delivery = ?,
            delivery_paid_by = ?, actual_fare = ?, rider_direct = ?,
+           charge_pending = CASE WHEN ? THEN 0 ELSE charge_pending END,
            tracking_number = ?, citypak_order_id = NULL,
            delivery_status = 'pending', waybill_number = NULL, packed_at = NULL,
            notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END
@@ -525,6 +526,8 @@ deliveriesRouter.put(
       paidBy,
       actualFare,
       riderDirect,
+      // an on-demand app is priced by its fare instead, so a "charge to add" no longer applies
+      partner.kind === "on_demand" ? 1 : 0,
       // an on-demand app has no tracking numbers, so the invoice number
       // stands in; a courier gets its own once the waybill is generated
       partner.kind === "on_demand" ? d.invoice : null,
@@ -589,6 +592,77 @@ deliveriesRouter.put(
       ? "customer pays the rider directly"
       : `fare Rs. ${plan.actualFare!.toLocaleString()}, ${plan.paidBy === "shop" ? "we pay (free delivery)" : "charged to the customer"}`;
     logAudit(actorOf(req), "delivery_fare_set", "delivery", d.id, `${d.invoice} (${partner.name}): ${what}`);
+    res.json(db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(d.id));
+  })
+);
+
+// PUT /api/deliveries/:id/charge — set (or correct) the delivery charge of a parcel going ABROAD. Checkout doesn't price those (a
+// Sri Lankan tariff means nothing overseas): the order is made with no delivery charge and flagged `charge_pending`, and the
+// courier's real charge is typed in here once it's known — it can be packed meanwhile. 'customer' adds the charge to what the
+// customer owes (collected on delivery, like any delivery fee); 'shop' = free delivery, we pay. Allowed until the order is delivered
+// (a quote often comes after the parcel is booked).
+deliveriesRouter.put(
+  "/:id/charge",
+  requireAdminOrApproval("Setting a delivery charge"),
+  asyncHandler(async (req, res) => {
+    const data = z
+      .object({
+        delivery_charge: z.number().nonnegative().optional(),
+        paid_by: z.enum(["customer", "shop"]),
+      })
+      .parse(req.body);
+
+    const d = db
+      .prepare(
+        `SELECT deliveries.*, sales.invoice, sales.is_voided, sales.payment_method AS sale_payment_method, customer_addresses.country AS address_country
+         FROM deliveries JOIN sales ON sales.id = deliveries.sale_id
+         LEFT JOIN customer_addresses ON customer_addresses.id = deliveries.address_id
+         WHERE deliveries.id = ?`
+      )
+      .get(req.params.id) as any;
+    if (!d) throw new ApiError(404, "Delivery not found");
+    if (d.is_voided) throw new ApiError(409, "This order's sale was voided — there's nothing to price.");
+    if (!["pending", "packed", "dispatched"].includes(d.delivery_status)) {
+      throw new ApiError(409, `This order is already ${d.delivery_status} — its delivery charge can't be changed anymore.`);
+    }
+    const partner = getPartner(d.delivery_partner);
+    if (partner?.kind === "on_demand") {
+      throw new ApiError(400, "Uber / PickMe-style orders have a fare — use Add fare for those.");
+    }
+    if (!d.charge_pending && !isOverseasCountry(d.address_country)) {
+      throw new ApiError(400, "Only a parcel going abroad has its delivery charge added by hand — a Sri Lankan courier's charge comes from its tariff.");
+    }
+    if (data.paid_by === "customer" && !(data.delivery_charge && data.delivery_charge > 0)) {
+      throw new ApiError(400, "Enter the delivery charge.");
+    }
+
+    const fee = data.paid_by === "customer" ? data.delivery_charge! : 0;
+    if (d.fee_paid > fee) {
+      throw new ApiError(
+        409,
+        `The customer already paid Rs. ${d.fee_paid.toLocaleString()} for delivery, which is more than the Rs. ${fee.toLocaleString()} this would charge — enter at least that.`
+      );
+    }
+    // A credit order only ever collects the delivery charge on delivery; an ordinary one owes whatever was unpaid, adjusted by how the
+    // delivery charge changed — the same rule checkout and "set the fare later" use.
+    const cod = d.sale_payment_method === "credit" ? fee : Math.max(0, d.cod_amount - d.delivery_fee + fee);
+
+    db.prepare(`UPDATE deliveries SET delivery_fee = ?, cod_amount = ?, is_free_delivery = ?, charge_pending = 0 WHERE id = ?`).run(
+      fee,
+      cod,
+      data.paid_by === "shop" ? 1 : 0,
+      d.id
+    );
+
+    logAudit(
+      actorOf(req),
+      "delivery_charge_set",
+      "delivery",
+      d.id,
+      `${d.invoice} (${partner?.name ?? d.delivery_partner ?? "no partner"}${d.address_country ? `, to ${String(d.address_country).trim()}` : ""}): ${
+        data.paid_by === "shop" ? "free for the customer — we pay" : `delivery charge Rs. ${fee.toLocaleString()} added to the customer's bill`
+      }`
+    );
     res.json(db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(d.id));
   })
 );
@@ -659,6 +733,10 @@ deliveriesRouter.put(
     if (!existing) throw new ApiError(404, "Delivery not found");
     if (existing.delivery_status !== "dispatched") {
       throw new ApiError(409, "Only dispatched orders can be marked delivered.");
+    }
+    // A parcel that went abroad without its delivery charge can't be priced after it's delivered, so it has to be added first.
+    if (existing.charge_pending) {
+      throw new ApiError(409, "This parcel went abroad and its delivery charge isn't added yet — add the charge first, then mark it delivered.");
     }
 
     db.prepare(`UPDATE deliveries SET delivery_status = 'delivered', delivery_date = datetime('now', '+330 minutes') WHERE id = ?`).run(req.params.id);

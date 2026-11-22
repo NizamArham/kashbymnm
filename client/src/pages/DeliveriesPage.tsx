@@ -9,8 +9,9 @@ import ReturnPickupList from "../components/ReturnsOnTheWay";
 import PackWaybillModal from "../components/PackWaybillModal";
 import ChangePartnerModal from "../components/ChangePartnerModal";
 import DeliveryFareModal from "../components/DeliveryFareModal";
+import DeliveryChargeModal from "../components/DeliveryChargeModal";
 import { useAdminApproval } from "../components/AdminApproval";
-import { courierTrackingUrl, waybillShopCode, partnerLabel as partnerName, useDeliveryPartners, waybillItemsDescription, isAwaitingFare, paidByOf, findPartner } from "../lib/delivery";
+import { courierTrackingUrl, waybillShopCode, partnerLabel as partnerName, useDeliveryPartners, waybillItemsDescription, isAwaitingFare, isAwaitingCharge, paidByOf, findPartner } from "../lib/delivery";
 import { generateWaybillLabelPdf, generateExchangeWaybillsPdf, returnItemsOf } from "../lib/waybillLabelPdf";
 import { WaybillLabelData } from "../components/WaybillLabel";
 import { applyBusinessInfoToReturnAddress } from "../lib/businessInfo";
@@ -109,16 +110,18 @@ function partnerLabel(d: Delivery): string {
 
 // An order waiting for its fare can't say "Prepaid" — the delivery charge
 // (and so what's collected on delivery) isn't known yet.
+// The same goes for a parcel going abroad that is waiting for its delivery charge.
 function CodCell({ delivery, awaitingFare }: { delivery: Delivery; awaitingFare: boolean }) {
+  const waitingFor = awaitingFare ? "fare" : isAwaitingCharge(delivery) ? "charge" : null;
   if (delivery.cod_amount > 0) {
     return (
       <span className="font-semibold text-gray-900 whitespace-nowrap">
         {money(delivery.cod_amount)}
-        {awaitingFare && <span className="block text-xs font-normal text-gray-500">+ fare</span>}
+        {waitingFor && <span className="block text-xs font-normal text-gray-500">+ {waitingFor}</span>}
       </span>
     );
   }
-  return awaitingFare ? <Badge label="Fare pending" tone="neutral" /> : <Badge label="Prepaid" tone="neutral" />;
+  return waitingFor ? <Badge label={waitingFor === "fare" ? "Fare pending" : "Charge pending"} tone="neutral" /> : <Badge label="Prepaid" tone="neutral" />;
 }
 
 // What the courier itself says about the parcel (e.g. "Out for delivery"),
@@ -186,8 +189,9 @@ function ExchangeFlag({ d }: { d: Delivery }) {
 function InternationalTag({ d }: { d: Delivery }) {
   if (!d.is_international) return null;
   return (
-    <span className="ml-2 align-middle">
+    <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
       <Badge label={d.country ? `International · ${d.country}` : "International"} tone="neutral" />
+      {isAwaitingCharge(d) && <Badge label="Charge to add" tone="warning" />}
     </span>
   );
 }
@@ -371,6 +375,8 @@ export default function DeliveriesPage() {
   const [changingPartnerFor, setChangingPartnerFor] = useState<Delivery | null>(null);
   // The on-demand order whose fare is being added or corrected.
   const [farePricingFor, setFarePricingFor] = useState<Delivery | null>(null);
+  // A parcel going abroad: its delivery charge is added (or corrected) by hand, here.
+  const [chargePricingFor, setChargePricingFor] = useState<Delivery | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -551,6 +557,19 @@ export default function DeliveriesPage() {
 
   async function dispatch(id: number) {
     setActionError(null);
+    // It can still be added once the courier has the parcel, but it is easy to forget — ask before sending it off without one.
+    const going = deliveries.find((x) => x.id === id);
+    if (
+      going &&
+      isAwaitingCharge(going) &&
+      !(await confirmDialog({
+        title: "No delivery charge yet",
+        message: `This parcel is going${going.country ? ` to ${going.country.trim()}` : " abroad"} and its delivery charge hasn't been added. You can still add it after dispatching, but it has to be there before the parcel is marked delivered.`,
+        confirmLabel: "Dispatch anyway",
+      }))
+    ) {
+      return;
+    }
     try {
       await api.put(`/deliveries/${id}/dispatch`, {});
       load();
@@ -669,6 +688,24 @@ export default function DeliveriesPage() {
         className="ml-1.5 text-gray-400 hover:text-gray-800 underline decoration-dotted"
       >
         edit fare
+      </button>
+    );
+  }
+
+  // A parcel going abroad: its charge is typed in by hand — "add charge" while it is missing, "edit charge" to correct it, until delivered.
+  function ChargeLink({ d }: { d: Delivery }) {
+    if (!d.is_international || isOnDemandOrder(d) || !["pending", "packed", "dispatched"].includes(d.delivery_status)) return null;
+    const missing = isAwaitingCharge(d);
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setChargePricingFor(d);
+        }}
+        className={`ml-1.5 underline decoration-dotted ${missing ? "font-medium text-amber-700 hover:text-amber-900" : "text-gray-400 hover:text-gray-800"}`}
+      >
+        {missing ? "add charge" : "edit charge"}
       </button>
     );
   }
@@ -930,6 +967,7 @@ export default function DeliveriesPage() {
                             {partnerLabel(d)}
                             <ChangeCourierLink d={d} />
                             <EditFareLink d={d} />
+                            <ChargeLink d={d} />
                           </div>
                         </Td>
                         <Td>
@@ -1005,6 +1043,7 @@ export default function DeliveriesPage() {
                           {partnerLabel(d)}
                           <ChangeCourierLink d={d} />
                           <EditFareLink d={d} />
+                          <ChargeLink d={d} />
                         </span>
                       }
                     />
@@ -1053,6 +1092,7 @@ export default function DeliveriesPage() {
         <ChangePartnerModal delivery={changingPartnerFor} onClose={() => setChangingPartnerFor(null)} onChanged={load} />
       )}
       {farePricingFor && <DeliveryFareModal delivery={farePricingFor} onClose={() => setFarePricingFor(null)} onSaved={load} />}
+      {chargePricingFor && <DeliveryChargeModal delivery={chargePricingFor} onClose={() => setChargePricingFor(null)} onSaved={load} />}
     </div>
   );
 }

@@ -47,6 +47,7 @@ const ACTION_META: Record<string, { label: string; icon: typeof AlertTriangle; t
   delivery_partner_edit: { label: "Edited delivery partner", icon: Pencil, tone: "neutral" },
   delivery_partner_change: { label: "Changed order's courier", icon: Pencil, tone: "neutral" },
   delivery_fare_set: { label: "Set delivery fare", icon: Pencil, tone: "neutral" },
+  delivery_charge_set: { label: "Set delivery charge (overseas)", icon: Pencil, tone: "neutral" },
   delivery_fee_change: { label: "Changed delivery fee", icon: Pencil, tone: "neutral" },
   exchange_received: { label: "Received exchange item", icon: Pencil, tone: "neutral" },
   exchange_not_returned: { label: "Exchange item not returned", icon: Pencil, tone: "warning" },
@@ -105,7 +106,7 @@ const APPROVAL_ACTIONS = new Set([
 ]);
 const MONEY_ACTIONS = new Set([
   "sale_payment_recorded", "sale_void", "sale_removed", "purchase_delete", "return_pickup_refunded", "courier_charge_edit",
-  "courier_balance_adjust", "courier_balance_adjust_undo", "store_credit_refund", "store_credit_grant", "delivery_fee_change", "delivery_fare_set",
+  "courier_balance_adjust", "courier_balance_adjust_undo", "store_credit_refund", "store_credit_grant", "delivery_fee_change", "delivery_fare_set", "delivery_charge_set",
 ]);
 function inGroup(action: string, group: Group): boolean {
   if (group === "all") return true;

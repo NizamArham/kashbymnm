@@ -99,6 +99,13 @@ export function isAwaitingFare(
   return partners.find((p) => p.code === d.delivery_partner)?.kind === "on_demand";
 }
 
+// A parcel going abroad whose delivery charge hasn't been added yet (checkout doesn't price those). Unlike a fare it never holds the order up
+// — it can be packed meanwhile — but it must be added before the parcel is delivered.
+export function isAwaitingCharge(d: { charge_pending?: number | null; delivery_status?: string }): boolean {
+  if (!d.charge_pending) return false;
+  return d.delivery_status === "pending" || d.delivery_status === "packed" || d.delivery_status === "dispatched";
+}
+
 // One shared copy of the partner list for the whole app — fetched once,
 // then every screen that needs a name, waybill code, tariff or tracking
 // link reads it from here instead of each carrying its own hardcoded

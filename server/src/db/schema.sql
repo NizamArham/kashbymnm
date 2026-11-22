@@ -894,6 +894,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
   -- themselves, so there is no fare to wait for.
   actual_fare REAL,
   rider_direct INTEGER NOT NULL DEFAULT 0,
+  -- charge_pending = 1 on a parcel going abroad whose delivery charge isn't known yet: nothing is charged for
+  -- delivery at checkout (a Sri Lankan tariff means nothing overseas) until it is added by hand, which clears it.
+  charge_pending INTEGER NOT NULL DEFAULT 0,
   -- How much of delivery_fee the customer already paid at checkout (a
   -- prepaid online order that included delivery). sales.amount_paid only
   -- ever counts payment toward the PRODUCT total — the delivery fee is

@@ -37,6 +37,7 @@ export type AuditAction =
   | "delivery_partner_edit"
   | "delivery_partner_change"
   | "delivery_fare_set"
+  | "delivery_charge_set"
   | "delivery_fee_change"
   | "exchange_received"
   | "exchange_not_returned"

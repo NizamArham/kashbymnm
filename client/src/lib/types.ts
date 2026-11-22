@@ -540,6 +540,8 @@ export interface Sale {
   delivery_rider_direct?: number | null;
   // The on-demand fare, when known — null/absent while the order is on hold waiting for it.
   delivery_actual_fare?: number | null;
+  // 1 on a parcel going abroad whose delivery charge hasn't been added yet.
+  delivery_charge_pending?: number | null;
   delivery_cod_amount?: number | null;
   // What came off the total because returned items had not been paid for, and the delivery share a courier return added to it.
   returned_off?: number;
@@ -739,6 +741,8 @@ export interface Delivery {
   rider_direct?: number | null;
   // null for an on-demand order that is on hold, waiting for its fare to be entered.
   actual_fare?: number | null;
+  // 1 on a parcel going abroad whose delivery charge hasn't been added yet (checkout doesn't price those).
+  charge_pending?: number | null;
   // The courier's own latest status wording and when they reported it —
   // shown as-is next to our delivery_status.
   courier_status?: string | null;
