@@ -429,8 +429,10 @@ export default function PosPage() {
   // On a credit online order, the product price is tracked as balance
   // due (not collected at all today) — only the delivery fee is ever
   // COD, per the business rule that delivery is always paid at the door
-  // regardless of credit status.
-  const codAmount = isCreditSale ? deliveryFee : calculateCodAmount(total, advanceAmount, deliveryFee);
+  // regardless of credit status. Store credit spent on the order counts as paid, the same as an advance —
+  // otherwise the courier would be told to collect money the customer's credit has already covered
+  // (the server works COD out the same way when it creates the delivery).
+  const codAmount = isCreditSale ? deliveryFee : calculateCodAmount(total, advanceAmount + storeCreditApplied, deliveryFee);
 
   const cartIds = new Set(cart.flatMap((l) => l.units.map((u) => u.id)));
   const browserUnits = (allAvailableUnits ?? []).filter((u) => !cartIds.has(u.id));
@@ -2146,12 +2148,20 @@ export default function PosPage() {
                           <span>Rs. {total.toLocaleString()}</span>
                         </div>
                       ) : (
-                        advanceAmount > 0 && (
-                          <div className="flex justify-between text-xs text-gray-600">
-                            <span>Paid now</span>
-                            <span>Rs. {advanceAmount.toLocaleString()}</span>
-                          </div>
-                        )
+                        <>
+                          {storeCreditApplied > 0 && (
+                            <div className="flex justify-between text-xs text-gray-600">
+                              <span>Paid with store credit</span>
+                              <span>Rs. {storeCreditApplied.toLocaleString()}</span>
+                            </div>
+                          )}
+                          {advanceAmount > 0 && (
+                            <div className="flex justify-between text-xs text-gray-600">
+                              <span>Paid now</span>
+                              <span>Rs. {advanceAmount.toLocaleString()}</span>
+                            </div>
+                          )}
+                        </>
                       )}
                       <div className="flex justify-between text-sm font-semibold pt-1 border-t border-gray-200">
                         <span>COD to collect on delivery</span>
@@ -2825,8 +2835,12 @@ export default function PosPage() {
                       : saleType === "online"
                       ? advanceAmount > 0
                         ? codAmount > 0
-                          ? `Partial payment (${advancePaymentMethod.replace("_", " ")}) + rest on delivery`
-                          : `Paid in full (${advancePaymentMethod.replace("_", " ")})`
+                          ? `Partial payment (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""}) + rest on delivery`
+                          : `Paid in full (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""})`
+                        : storeCreditApplied > 0
+                        ? codAmount > 0
+                          ? "Store credit + rest on delivery (COD)"
+                          : "Paid in full with store credit"
                         : "Pay in full on delivery (COD)"
                       : paymentMethod.replace("_", " ")}
                   </span>
