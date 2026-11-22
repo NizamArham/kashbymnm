@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
-import { Button, ErrorText, Input } from "./ui";
+import { Button, ErrorText, FormGroup, Input, Label } from "./ui";
 
 export interface BankDetails {
   bank_name: string;
@@ -27,6 +27,8 @@ export default function AddBankAccountForm({
   onCancel,
   onUseOnce,
   saveLabel = "Save & use",
+  variant = "inline",
+  onDraftChange,
 }: {
   endpoint: string;
   // The first account a person has becomes their default.
@@ -37,6 +39,10 @@ export default function AddBankAccountForm({
   // Adds a second choice: use these details for this one payment without saving them anywhere.
   onUseOnce?: (details: BankDetails) => void;
   saveLabel?: string;
+  // "page" lays the form out with labels, for a slide of its own; "inline" is the small boxed form that sits inside another form.
+  variant?: "inline" | "page";
+  // Told what is typed so far (a preview beside the form can follow it).
+  onDraftChange?: (details: BankDetails) => void;
 }) {
   const [bank, setBank] = useState("");
   const [holder, setHolder] = useState("");
@@ -45,6 +51,10 @@ export default function AddBankAccountForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [bank, holder, number]);
+  useEffect(() => {
+    onDraftChange?.({ bank_name: bank, account_name: holder, account_number: number, branch });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bank, holder, number, branch]);
 
   function useOnce() {
     if (!bank.trim() || !number.trim()) {
@@ -74,6 +84,47 @@ export default function AddBankAccountForm({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (variant === "page") {
+    return (
+      <div>
+        <div className="grid grid-cols-2 gap-4">
+          <FormGroup>
+            <Label>Bank</Label>
+            <Input value={bank} onChange={(e) => setBank(e.target.value)} autoFocus />
+          </FormGroup>
+          <FormGroup>
+            <Label>Branch (optional)</Label>
+            <Input value={branch} onChange={(e) => setBranch(e.target.value)} />
+          </FormGroup>
+        </div>
+        <FormGroup>
+          <Label>Account holder name</Label>
+          <Input value={holder} onChange={(e) => setHolder(e.target.value)} />
+        </FormGroup>
+        <FormGroup>
+          <Label>Account number</Label>
+          <Input value={number} onChange={(e) => setNumber(e.target.value)} />
+        </FormGroup>
+        {error && <ErrorText>{error}</ErrorText>}
+        <div className="mt-1 flex flex-wrap gap-2">
+          <Button variant="primary" onClick={save} disabled={busy}>
+            {busy ? "Saving…" : saveLabel}
+          </Button>
+          {onUseOnce && (
+            <Button onClick={useOnce} disabled={busy}>
+              Use for this payment only
+            </Button>
+          )}
+          {onCancel && (
+            <Button onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (
