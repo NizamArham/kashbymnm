@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
-import { Button, ErrorText, FormGroup, Input, Label } from "./ui";
+import { Button, ErrorText, FormGroup, HelpHint, Input, Label } from "./ui";
 
 export interface BankDetails {
   bank_name: string;
@@ -38,6 +38,7 @@ export default function AddBankAccountForm({
   variant = "inline",
   onDraftChange,
   useOnceLabel = "One-time payment",
+  useOnceHint,
 }: {
   endpoint: string;
   // The first account a person has becomes their default.
@@ -53,6 +54,8 @@ export default function AddBankAccountForm({
   // Told what is typed so far (a preview beside the form can follow it).
   onDraftChange?: (details: BankDetails) => void;
   useOnceLabel?: string;
+  // A short tip, shown behind a "?" next to the one-time link.
+  useOnceHint?: string;
 }) {
   const [bank, setBank] = useState("");
   const [holder, setHolder] = useState("");
@@ -123,9 +126,12 @@ export default function AddBankAccountForm({
             {busy ? "Saving…" : saveLabel}
           </Button>
           {onUseOnce && (
-            <button type="button" onClick={useOnce} disabled={busy} className="text-sm text-gray-600 underline hover:text-gray-900 disabled:opacity-50">
-              {useOnceLabel}
-            </button>
+            <span className="inline-flex items-center">
+              <button type="button" onClick={useOnce} disabled={busy} className="text-sm text-gray-600 underline hover:text-gray-900 disabled:opacity-50">
+                {useOnceLabel}
+              </button>
+              {useOnceHint && <HelpHint text={useOnceHint} />}
+            </span>
           )}
           {onCancel && (
             <Button onClick={onCancel} disabled={busy}>

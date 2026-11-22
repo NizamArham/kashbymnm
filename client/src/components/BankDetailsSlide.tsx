@@ -34,6 +34,7 @@ export default function BankDetailsSlide({
           makeDefault={makeDefault}
           saveLabel={`Save to ${who}`}
           useOnceLabel={`One-time ${what}`}
+          useOnceHint={`Not saved — only for this ${what}.`}
           onDraftChange={setDraft}
           onUseOnce={onUseOnce}
           onSaved={onSaved}
@@ -57,14 +58,6 @@ export default function BankDetailsSlide({
             <p className={`text-sm ${draft.bank_name.trim() ? "font-medium text-gray-900" : "text-gray-400"}`}>{draft.bank_name.trim() || "Bank"}</p>
             <p className={`mt-1 text-xs ${typed ? "text-gray-500" : "text-gray-400"}`}>{typed || "Account holder — number"}</p>
           </div>
-        </div>
-        <div className="space-y-1.5 text-xs text-gray-500">
-          <p>
-            <span className="font-medium text-gray-700">Save to {who}</span> — kept for next time.
-          </p>
-          <p>
-            <span className="font-medium text-gray-700">One-time {what}</span> — not saved.
-          </p>
         </div>
       </div>
     </div>
