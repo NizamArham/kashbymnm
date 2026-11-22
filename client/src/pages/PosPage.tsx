@@ -1772,9 +1772,7 @@ export default function PosPage() {
                         <Globe size={13} className="mt-0.5 flex-shrink-0 text-amber-600" />
                         <p className="text-xs text-amber-800">
                           <span className="font-medium">International order — {overseasCountry}.</span>{" "}
-                          {isFreeDelivery
-                            ? "Delivery is free for the customer."
-                            : "The delivery charge isn't worked out here — add it from Shipments once the courier quotes it. Choose the courier that ships there under Delivery partner; if it isn't in the list, add it under Shipments → Delivery Partners."}
+                          {isFreeDelivery ? "Delivery is free for the customer." : "No delivery charge now — add it from Shipments once you know it."}
                         </p>
                       </div>
                     )}
@@ -2225,9 +2223,8 @@ export default function PosPage() {
                       </div>
                       {noCodPartner && (
                         <p className="text-xs text-gray-500">
-                          {selectedPartner?.name} doesn't collect cash on delivery, so nothing is collected at the door — the order is settled with the customer
-                          directly.
-                          {unpaidNoCod > 0 ? ` Rs. ${unpaidNoCod.toLocaleString()} is still unpaid; it stays on their balance until they pay you.` : ""}
+                          {selectedPartner?.name} takes no COD — nothing is collected at the door.
+                          {unpaidNoCod > 0 ? ` Rs. ${unpaidNoCod.toLocaleString()} stays unpaid on their balance.` : ""}
                         </p>
                       )}
                     </div>
@@ -2803,12 +2800,11 @@ export default function PosPage() {
                         <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                           <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
                           <p className="text-xs text-amber-800">
-                            This address is in {defaultAddr.country?.trim()}.{" "}
+                            Going to {defaultAddr.country?.trim()}.{" "}
                             {deliveryPartner
-                              ? `Make sure ${partnerLabel(deliveryPartner)} ships there — if not, go back and choose a courier that does.`
-                              : "No delivery partner is chosen yet — go back and choose a courier that ships there."}{" "}
-                            If it isn't in the list, add it under Shipments → Delivery Partners. The delivery charge isn't worked out at checkout for an international
-                            order: add it from Shipments once the courier quotes it.
+                              ? `Check ${partnerLabel(deliveryPartner)} ships there.`
+                              : "Choose a courier that ships there (add one under Shipments → Delivery Partners)."}{" "}
+                            Add the delivery charge from Shipments once you know it.
                           </p>
                         </div>
                       )}
@@ -3069,7 +3065,7 @@ export default function PosPage() {
               Use it on this sale now
             </label>
           )}
-          <p className="mt-3 text-xs text-gray-500">This happens straight away — the credit stays on their account even if this sale isn't finished.</p>
+          <p className="mt-3 text-xs text-gray-500">Takes effect now, even if the sale isn't finished.</p>
           {redeemError && <ErrorText>{redeemError}</ErrorText>}
         </Modal>
       )}

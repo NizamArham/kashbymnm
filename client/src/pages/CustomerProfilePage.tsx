@@ -1777,7 +1777,7 @@ export default function CustomerProfilePage() {
           size="sm"
           onClose={() => setSuspendTarget(null)}
           title={`Suspend ${suspendTarget.name}`}
-          subtitle="They'll stay fully in the system — every sale, loyalty point, and credit is untouched — they just can't be selected for a new sale until reactivated."
+          subtitle="They stay in the system, but can't be picked for new sales until reactivated."
           footer={
             <>
               <Button onClick={() => setSuspendTarget(null)}>Cancel</Button>

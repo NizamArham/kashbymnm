@@ -450,7 +450,7 @@ export default function OnlineExchangeModal({
       {!eligible && error && <p className="px-6 py-5 text-sm text-red-500">{error}</p>}
       {eligible && eligible.length === 0 && (
         <p className="px-6 py-5 text-sm text-gray-500">
-          This customer has no delivered online item that can be exchanged this way — it has to be delivered already, and not returned or in another exchange.
+          Nothing to exchange — the item must be delivered, and not already returned or exchanged.
         </p>
       )}
 

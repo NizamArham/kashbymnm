@@ -83,11 +83,7 @@ export default function DeliveryChargeModal({
         </>
       }
     >
-      <p className="mb-3 text-xs text-gray-500">
-        {noCod
-          ? `This parcel is going abroad, so the delivery wasn't priced at checkout. ${name} doesn't collect cash on delivery, so nothing is collected at the door — the charge is settled between you and the customer. Enter the exact fare once you know it, and what they have paid you toward it so far.`
-          : `This parcel is going abroad, so the delivery wasn't priced at checkout. Enter what ${name} charges for it.`}
-      </p>
+      <p className="mb-3 text-xs text-gray-500">{noCod ? `${name} takes no COD — nothing is collected at the door.` : `Enter what ${name} charges.`}</p>
       <FormGroup>
         <Label>Who pays for the delivery?</Label>
         <div className="grid grid-cols-2 gap-1.5">
@@ -116,11 +112,7 @@ export default function DeliveryChargeModal({
           <FormGroup>
             <Label>{paidBy === "customer" ? "Exact fare (Rs.)" : "Exact fare we pay (Rs., optional)"}</Label>
             <MoneyInput value={charge} onChange={setCharge} placeholder="0" />
-            <p className="mt-1.5 text-xs text-gray-500">
-              {paidBy === "customer"
-                ? "What the courier actually charged — checked at the counter after shipping. This is what the customer is charged."
-                : "Kept as your cost on this order. The customer isn't charged anything."}
-            </p>
+            <p className="mt-1.5 text-xs text-gray-500">{paidBy === "customer" ? "What the courier charged. The customer pays this." : "Your cost. The customer pays nothing."}</p>
           </FormGroup>
           <FormGroup>
             <Label>Customer has paid you toward delivery so far (Rs.)</Label>
@@ -142,19 +134,16 @@ export default function DeliveryChargeModal({
               </div>
             </div>
           )}
-          <p className="mb-3 text-xs text-gray-500">This only records the figures on the order — it doesn't touch the Cash book. Add the cash you take or hand back there.</p>
+          <p className="mb-3 text-xs text-gray-500">Records figures only — add the cash in the Cash book.</p>
         </>
       ) : paidBy === "customer" ? (
         <FormGroup>
           <Label>Delivery charge (Rs.)</Label>
           <MoneyInput value={charge} onChange={setCharge} placeholder="0" />
-          <p className="mt-1.5 text-xs text-gray-500">
-            Added to what the customer owes on this order{delivery.delivery_fee > 0 ? ` (currently Rs. ${delivery.delivery_fee.toLocaleString()})` : ""}, so it
-            is part of what's collected on delivery.
-          </p>
+          <p className="mt-1.5 text-xs text-gray-500">Added to what's collected on delivery.</p>
         </FormGroup>
       ) : (
-        <p className="mb-3 text-xs text-gray-500">Nothing is charged to the customer for delivery. An admin's password is asked for this at the till.</p>
+        <p className="mb-3 text-xs text-gray-500">The customer pays nothing for delivery.</p>
       )}
       {error && <ErrorText>{error}</ErrorText>}
     </Modal>

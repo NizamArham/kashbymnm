@@ -48,7 +48,7 @@ export function PhoneOwnerNotice({ owner, onUse }: { owner: PhoneOwner; onUse?: 
       <AlertTriangle size={14} className="mt-0.5 flex-shrink-0 text-amber-600" />
       <div className="text-xs text-amber-800">
         <p>
-          This number already belongs to <strong>{owner.name}</strong> ({owner.customer_code}). A number can only belong to one customer.
+          This number already belongs to <strong>{owner.name}</strong> ({owner.customer_code}).
         </p>
         <button
           type="button"

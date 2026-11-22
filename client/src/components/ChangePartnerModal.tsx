@@ -122,8 +122,8 @@ export default function ChangePartnerModal({
 
         {target && !isOnDemand && (
           <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 mb-4">
-            The delivery charge the customer was quoted (Rs. {delivery.delivery_fee.toLocaleString()}
-            {delivery.is_free_delivery ? ", free" : ""}) and the COD amount stay exactly as they are.
+            The delivery charge (Rs. {delivery.delivery_fee.toLocaleString()}
+            {delivery.is_free_delivery ? ", free" : ""}) and COD stay as they are.
           </p>
         )}
 

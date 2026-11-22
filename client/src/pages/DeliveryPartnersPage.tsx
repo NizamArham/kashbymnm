@@ -163,10 +163,7 @@ function PartnerFormModal({
             <input type="checkbox" checked={collectsCod} onChange={(e) => setCollectsCod(e.target.checked)} className="mt-0.5 rounded" />
             <span>
               Collects cash on delivery (COD)
-              <span className="block text-xs text-gray-500">
-                Untick for a courier that can't take cash at the door (Sri Lanka Post EMS…). Its parcels then never carry a COD — the order is settled with
-                the customer directly — and it isn't part of courier settlement.
-              </span>
+              <span className="block text-xs text-gray-500">Untick if it can't take cash at the door (EMS). Its parcels then carry no COD.</span>
             </span>
           </label>
           <FormGroup>

@@ -592,7 +592,7 @@ export default function DeliveriesPage() {
       isAwaitingCharge(going) &&
       !(await confirmDialog({
         title: "No delivery charge yet",
-        message: `This parcel is going${going.country ? ` to ${going.country.trim()}` : " abroad"} and its delivery charge hasn't been added. You can still add it after dispatching, but it has to be there before the parcel is marked delivered.`,
+        message: "You can add it after dispatching, but before marking it delivered.",
         confirmLabel: "Dispatch anyway",
       }))
     ) {

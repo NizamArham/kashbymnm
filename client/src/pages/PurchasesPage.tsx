@@ -655,8 +655,7 @@ export default function PurchasesPage() {
 
           {availableCredit > 0 && (
             <p className="text-xs text-gray-500 mb-3 border border-gray-200 rounded-lg px-3 py-2">
-              This supplier has Rs. {availableCredit.toLocaleString()} in credit from a past damaged-goods return — it will be applied
-              automatically against what's owed on this purchase.
+              Rs. {availableCredit.toLocaleString()} supplier credit will be applied automatically.
             </p>
           )}
 
@@ -1384,8 +1383,7 @@ export default function PurchasesPage() {
                 </>
               ) : (
                 <p className="text-xs text-gray-500 mb-3 border border-gray-200 rounded-lg px-3 py-2">
-                  This purchase is already fulfilled — its lines are frozen since real inventory units were created from them. Only supplier
-                  and description can still be changed here.
+                  Already fulfilled — only the supplier and description can be changed.
                 </p>
               )}
 

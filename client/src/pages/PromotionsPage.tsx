@@ -606,8 +606,7 @@ function VoucherFormModal({ voucher, onClose, onSaved }: { voucher?: GiftVoucher
     >
       {!isEdit && (
         <p className="text-xs text-gray-500 mb-4 -mt-2">
-          Printed with its own barcode, like a cheque book — it sits dormant until a customer actually buys it at POS. That sale is what
-          activates it and starts the expiry countdown, so pick a duration below rather than a fixed date.
+          Sits dormant until it is bought at POS — that sale activates it and starts the expiry. So pick a duration, not a date.
         </p>
       )}
 

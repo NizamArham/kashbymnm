@@ -816,7 +816,7 @@ export default function ChequesPage() {
           <ChequeSummaryBox cheque={chequeBrief(clearingId, clearingIsIssued)} />
           {(chequeBrief(clearingId, clearingIsIssued)?.date ?? "") > todayLocal && (
             <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              This cheque is dated {formatDate(chequeBrief(clearingId, clearingIsIssued)!.date)}, which hasn't come yet. Only go on if the bank has really cleared it.
+              Dated {formatDate(chequeBrief(clearingId, clearingIsIssued)!.date)} — not here yet. Continue only if the bank has cleared it.
             </p>
           )}
 {(() => {

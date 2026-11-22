@@ -365,8 +365,7 @@ export default function PackWaybillModal({
 
             {courierApi && isInternational(activeAddress.country) && (
               <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                {courierApi.name} delivers within Sri Lanka only, and this order is going to {activeAddress.country.trim()}. Book it with an international
-                courier and type its tracking number below — or change the courier.
+                {courierApi.name} ships within Sri Lanka only. Book this one with an international courier and type its tracking number below.
               </p>
             )}
             {courierApi && !isInternational(activeAddress.country) && (
