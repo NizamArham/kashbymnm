@@ -48,7 +48,7 @@ export interface RefundEvent {
 }
 
 const ITEM_SQL = `
-  SELECT r.id AS return_id, r.refund_amount, r.pickup_deduction, r.inspection_deduction, r.refund_method, r.refund_account_id,
+  SELECT r.id AS return_id, r.refund_amount, r.pickup_deduction, r.inspection_deduction, r.refund_method, r.refund_account_id, r.refund_bank_note,
          si.unit_price AS price, s.id AS sale_id, s.invoice, s.customer_id,
          COALESCE(p.product_title, si.product_snapshot) AS title, i.size, i.color
   FROM returns r
@@ -65,6 +65,7 @@ interface ItemRow {
   inspection_deduction: number;
   refund_method: string | null;
   refund_account_id: number | null;
+  refund_bank_note: string | null;
   price: number;
   sale_id: number;
   invoice: string;
@@ -93,10 +94,21 @@ const toItem = (r: ItemRow): RefundSlipItem => {
 const customerOf = (id: number | null) =>
   id == null ? null : ((db.prepare(`SELECT id, name, customer_code, phone FROM customers WHERE id = ?`).get(id) as RefundEvent["customer"]) ?? null);
 
-const bankOf = (id: number | null) =>
-  id == null
-    ? null
-    : ((db.prepare(`SELECT bank_name, account_name, account_number, branch FROM customer_bank_accounts WHERE id = ?`).get(id) as RefundEvent["bank"]) ?? null);
+// The account a transfer went to: the customer's saved account, or — for a refund paid to details typed in just for it — those details.
+const bankOf = (id: number | null, note?: string | null): RefundEvent["bank"] => {
+  if (id != null) {
+    return (db.prepare(`SELECT bank_name, account_name, account_number, branch FROM customer_bank_accounts WHERE id = ?`).get(id) as RefundEvent["bank"]) ?? null;
+  }
+  if (note) {
+    try {
+      const d = JSON.parse(note);
+      return { bank_name: d.bank_name, account_name: d.account_name ?? "", account_number: d.account_number, branch: d.branch ?? null };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
 
 const cashRows = (returnIds: number[]) =>
   returnIds.length === 0
@@ -125,6 +137,7 @@ export function courierRefundEvent(pickupId: number): RefundEvent | null {
   if (rows.length === 0 || cash.length === 0) return null; // nothing has been paid out (yet)
   const method = op.refund_method ?? rows[0].refund_method ?? cash[0].payment_method ?? "cash";
   const accountId = op.refund_account_id ?? rows.find((r) => r.refund_account_id)?.refund_account_id ?? null;
+  const bankNote: string | null = op.refund_bank_note ?? rows.find((r) => r.refund_bank_note)?.refund_bank_note ?? null;
   return {
     key: `pickup-${pickupId}`,
     kind: "courier_return",
@@ -133,7 +146,7 @@ export function courierRefundEvent(pickupId: number): RefundEvent | null {
     invoices: Array.from(new Set(rows.map((r) => r.invoice))),
     reason: op.reason ?? null,
     method,
-    bank: method === "bank_transfer" ? bankOf(accountId) : null,
+    bank: method === "bank_transfer" ? bankOf(accountId, bankNote) : null,
     items: rows.map(toItem),
     total: Math.round(rows.reduce((sum, r) => sum + r.refund_amount, 0) * 100) / 100,
     transaction_codes: cash.map((c) => c.transaction_code).filter((c): c is string => !!c),
@@ -160,7 +173,7 @@ export function inStoreRefundEvent(returnId: number): RefundEvent | null {
     invoices: [row.invoice],
     reason: req?.reason ?? null,
     method,
-    bank: method === "bank_transfer" ? bankOf(row.refund_account_id) : null,
+    bank: method === "bank_transfer" ? bankOf(row.refund_account_id, row.refund_bank_note) : null,
     items: [toItem(row)],
     total: row.refund_amount,
     transaction_codes: cash.map((c) => c.transaction_code).filter((c): c is string => !!c),

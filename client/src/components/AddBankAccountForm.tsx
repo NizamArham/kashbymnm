@@ -9,6 +9,14 @@ export interface BankDetails {
   branch: string;
 }
 
+// The one-time details as a request body field (`one_time_account`) — only the parts that were filled in.
+export const oneTimeBody = (d: BankDetails) => ({
+  bank_name: d.bank_name,
+  account_number: d.account_number,
+  ...(d.account_name ? { account_name: d.account_name } : {}),
+  ...(d.branch ? { branch: d.branch } : {}),
+});
+
 export interface SavedBankAccount {
   id: number;
   bank_name: string;
@@ -29,6 +37,7 @@ export default function AddBankAccountForm({
   saveLabel = "Save & use",
   variant = "inline",
   onDraftChange,
+  useOnceLabel = "Use for this payment only",
 }: {
   endpoint: string;
   // The first account a person has becomes their default.
@@ -43,6 +52,7 @@ export default function AddBankAccountForm({
   variant?: "inline" | "page";
   // Told what is typed so far (a preview beside the form can follow it).
   onDraftChange?: (details: BankDetails) => void;
+  useOnceLabel?: string;
 }) {
   const [bank, setBank] = useState("");
   const [holder, setHolder] = useState("");
@@ -114,7 +124,7 @@ export default function AddBankAccountForm({
           </Button>
           {onUseOnce && (
             <Button onClick={useOnce} disabled={busy}>
-              Use for this payment only
+              {useOnceLabel}
             </Button>
           )}
           {onCancel && (
@@ -142,7 +152,7 @@ export default function AddBankAccountForm({
         </Button>
         {onUseOnce && (
           <Button size="sm" onClick={useOnce} disabled={busy}>
-            Use for this payment only
+            {useOnceLabel}
           </Button>
         )}
         {onCancel && (

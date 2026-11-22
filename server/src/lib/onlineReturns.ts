@@ -71,6 +71,8 @@ if (!(db.prepare(`PRAGMA table_info(returns)`).all() as { name: string }[]).some
   const cols = (db.prepare(`PRAGMA table_info(returns)`).all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("refund_method")) db.exec(`ALTER TABLE returns ADD COLUMN refund_method TEXT`);
   if (!cols.includes("refund_account_id")) db.exec(`ALTER TABLE returns ADD COLUMN refund_account_id INTEGER REFERENCES customer_bank_accounts(id)`);
+  // Bank details typed in for this one refund and not saved to the customer (JSON: bank_name, account_name, account_number, branch).
+  if (!cols.includes("refund_bank_note")) db.exec(`ALTER TABLE returns ADD COLUMN refund_bank_note TEXT`);
 }
 {
   // How much of a returned item's price came off what the customer still owed instead of being paid back (a credit order, or one part paid) —
@@ -135,6 +137,7 @@ if (!(db.prepare(`PRAGMA table_info(returns)`).all() as { name: string }[]).some
   add("refund_due", "REAL NOT NULL DEFAULT 0");
   add("refund_method", "TEXT");
   add("refund_account_id", "INTEGER REFERENCES customer_bank_accounts(id)");
+  add("refund_bank_note", "TEXT");
   add("refunded_at", "TEXT");
   add("refunded_by", "INTEGER REFERENCES users(id)");
   // The customer shipped it without a tracking number — noted (and logged) as risk accepted: it is theirs until the parcel is received.
@@ -169,7 +172,9 @@ const PICKUP_SELECT = `
          CASE WHEN op.delivery_partner <> '' THEN COALESCE(dp.name, op.delivery_partner) ELSE NULLIF(op.service_name, '') END AS partner_name,
          u.name AS requested_by_name, ap.name AS approved_by_name, rb.name AS received_by_name, rp.name AS report_by_name,
          rd.name AS report_decided_by_name, rf.name AS refunded_by_name,
-         CASE WHEN ba.id IS NULL THEN NULL ELSE ba.bank_name || ' · ****' || substr(ba.account_number, -4) END AS refund_account_label
+         CASE WHEN ba.id IS NOT NULL THEN ba.bank_name || ' · ****' || substr(ba.account_number, -4)
+              WHEN op.refund_bank_note IS NOT NULL THEN json_extract(op.refund_bank_note, '$.bank_name') || ' · ****' || substr(json_extract(op.refund_bank_note, '$.account_number'), -4)
+              ELSE NULL END AS refund_account_label
   FROM online_returns op
   JOIN sales s ON s.id = op.sale_id
   LEFT JOIN customers c ON c.id = op.customer_id

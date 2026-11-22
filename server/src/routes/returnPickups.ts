@@ -11,6 +11,7 @@ import { itemInActiveExchange } from "../lib/exchanges";
 import { customerShareOf, itemInActivePickup, listPickups, pickupById } from "../lib/onlineReturns";
 import { approveReturnRequest } from "./returns";
 import { bookCourierCharge } from "./courierReconciliation";
+import { oneTimeAccountInput, bankNoteOf } from "../lib/bankDetails";
 
 // A COURIER RETURN, step by step (see lib/onlineReturns.ts for the stages):
 //   request → admin approves (the customer may send it back) → [customer sent it] → we mark it received (which service, tracking number,
@@ -592,19 +593,25 @@ returnPickupsRouter.put(
 returnPickupsRouter.put(
   "/:id/refund",
   asyncHandler(async (req, res) => {
-    const data = z.object({ method: z.enum(["cash", "bank_transfer"]), bank_account_id: z.number().int().positive().optional() }).parse(req.body ?? {});
+    const data = z
+      .object({ method: z.enum(["cash", "bank_transfer"]), bank_account_id: z.number().int().positive().optional(), one_time_account: oneTimeAccountInput.optional() })
+      .parse(req.body ?? {});
     const pickup = load(req.params.id);
     needStage(pickup, ["refund_due"], "Marking the refund paid");
     if (data.method === "bank_transfer") {
       if (!pickup.customer_id) throw new ApiError(400, "This sale has no customer — a bank transfer refund needs one. Use cash.");
-      if (!data.bank_account_id) throw new ApiError(400, "Pick the customer's bank account the refund went to — or add their bank details first.");
-      const account = db.prepare(`SELECT id FROM customer_bank_accounts WHERE id = ? AND customer_id = ?`).get(data.bank_account_id, pickup.customer_id);
-      if (!account) throw new ApiError(400, "That bank account isn't on file for this customer");
+      if (!data.bank_account_id && !data.one_time_account) throw new ApiError(400, "Pick the account the refund went to.");
+      if (data.bank_account_id) {
+        const account = db.prepare(`SELECT id FROM customer_bank_accounts WHERE id = ? AND customer_id = ?`).get(data.bank_account_id, pickup.customer_id);
+        if (!account) throw new ApiError(400, "That bank account isn't on file for this customer");
+      }
     }
+    // Details typed in for this refund only (kept on the return, not on the customer).
+    const oneTime = data.method === "bank_transfer" && !data.bank_account_id ? data.one_time_account : undefined;
     const actor = actorOf(req);
     const account =
       data.method === "bank_transfer"
-        ? (db.prepare(`SELECT bank_name, account_number FROM customer_bank_accounts WHERE id = ?`).get(data.bank_account_id) as { bank_name: string; account_number: string })
+        ? oneTime ?? (db.prepare(`SELECT bank_name, account_number FROM customer_bank_accounts WHERE id = ?`).get(data.bank_account_id) as { bank_name: string; account_number: string })
         : null;
     let paid = 0;
     db.transaction(() => {
@@ -620,14 +627,19 @@ returnPickupsRouter.put(
           `Refund to ${pickup.customer_name ?? "customer"} for invoice ${pickup.invoice} (courier return)${account ? ` — ${account.bank_name} ${account.account_number}` : ""}`
         );
         // How and where it was paid, on the return itself — the customer's history and the refund slip read it from here.
-        db.prepare(`UPDATE returns SET refund_method = ?, refund_account_id = ? WHERE id = ?`).run(data.method, data.method === "bank_transfer" ? data.bank_account_id : null, item.return_id);
+        db.prepare(`UPDATE returns SET refund_method = ?, refund_account_id = ?, refund_bank_note = ? WHERE id = ?`).run(
+          data.method,
+          data.method === "bank_transfer" ? data.bank_account_id ?? null : null,
+          oneTime ? bankNoteOf(oneTime) : null,
+          item.return_id
+        );
         paid += item.refund_amount;
       }
       db.prepare(
         `UPDATE online_returns
-         SET stage = 'completed', refund_method = ?, refund_account_id = ?, refunded_at = ${NOW}, refunded_by = ?, closed_at = ${NOW}
+         SET stage = 'completed', refund_method = ?, refund_account_id = ?, refund_bank_note = ?, refunded_at = ${NOW}, refunded_by = ?, closed_at = ${NOW}
          WHERE id = ?`
-      ).run(data.method, data.method === "bank_transfer" ? data.bank_account_id : null, actor.id, pickup.id);
+      ).run(data.method, data.method === "bank_transfer" ? data.bank_account_id ?? null : null, oneTime ? bankNoteOf(oneTime) : null, actor.id, pickup.id);
     })();
     logAudit(
       actor,

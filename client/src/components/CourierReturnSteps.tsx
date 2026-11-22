@@ -11,6 +11,9 @@ import RefundMethodPicker, { useCustomerBankAccounts } from "./RefundMethodPicke
 import StepModal from "./StepModal";
 import CancelReasonModal from "./CancelReasonModal";
 import { Button, Dropdown, ErrorText, FormGroup, Input, Label, Modal, MoneyInput } from "./ui";
+import { ArrowLeft } from "lucide-react";
+import { BankDetails, oneTimeBody } from "./AddBankAccountForm";
+import BankDetailsSlide from "./BankDetailsSlide";
 
 const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
 const variant = (size: string | null, color: string | null) => [size, color].filter(Boolean).join(" / ");
@@ -446,6 +449,10 @@ export function RejectReturnModal({ pickup, onClose, onDone, stacked = false }: 
 export function RefundPaidModal({ pickup, onClose, onDone }: { pickup: ReturnPickup; onClose: () => void; onDone: () => void }) {
   const [method, setMethod] = useState<"cash" | "bank_transfer">("bank_transfer");
   const [accountId, setAccountId] = useState("");
+  // Bank details typed in for this refund only (not saved to the customer); picked with accountId "once".
+  const [oneTime, setOneTime] = useState<BankDetails | null>(null);
+  // The Account details slide, inside this same popup.
+  const [slide, setSlide] = useState(false);
   const { accounts, defaultId, reload } = useCustomerBankAccounts(pickup.customer_id, method === "bank_transfer");
   useEffect(() => {
     if (method === "bank_transfer") setAccountId((cur) => cur || defaultId);
@@ -456,10 +463,13 @@ export function RefundPaidModal({ pickup, onClose, onDone }: { pickup: ReturnPic
 
   async function confirm() {
     setError(null);
-    if (method === "bank_transfer" && !accountId) return setError("Pick the customer's bank account — or add their bank details first.");
+    if (method === "bank_transfer" && !accountId) return setError("Pick the account the refund went to.");
     setBusy(true);
     try {
-      await api.put(`/return-pickups/${pickup.id}/refund`, { method, ...(method === "bank_transfer" ? { bank_account_id: parseInt(accountId, 10) } : {}) });
+      await api.put(`/return-pickups/${pickup.id}/refund`, {
+        method,
+        ...(method === "bank_transfer" ? (accountId === "once" && oneTime ? { one_time_account: oneTimeBody(oneTime) } : { bank_account_id: parseInt(accountId, 10) }) : {}),
+      });
       onDone();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "That didn't work — try again");
@@ -471,11 +481,43 @@ export function RefundPaidModal({ pickup, onClose, onDone }: { pickup: ReturnPic
   return (
     <Modal
       size="md"
-      title={`Refund — ${pickup.invoice}`}
-      subtitle={`${pickup.customer_name ?? "Walk-in"} · approved ${pickup.report_decided_by_name ? `by ${pickup.report_decided_by_name}` : ""}`}
+      flush={slide}
+      title={
+        slide ? (
+          <span className="inline-flex items-center gap-3">
+            <button type="button" onClick={() => setSlide(false)} className="flex-shrink-0 text-gray-400 hover:text-gray-700" title="Back to the refund">
+              <ArrowLeft size={18} />
+            </button>
+            Account details
+          </span>
+        ) : (
+          `Refund — ${pickup.invoice}`
+        )
+      }
+      subtitle={slide ? undefined : `${pickup.customer_name ?? "Walk-in"} · approved ${pickup.report_decided_by_name ? `by ${pickup.report_decided_by_name}` : ""}`}
       onClose={onClose}
-      footer={<Foot onClose={onClose} busy={busy} label={`Refund of ${money(pickup.refund_due)} paid`} onConfirm={confirm} />}
+      footer={slide ? <Button onClick={() => setSlide(false)}>Back</Button> : <Foot onClose={onClose} busy={busy} label={`Refund of ${money(pickup.refund_due)} paid`} onConfirm={confirm} />}
     >
+      {slide ? (
+        <BankDetailsSlide
+          endpoint={`/customers/${pickup.customer_id}/bank-accounts`}
+          makeDefault={accounts.length === 0}
+          who="customer"
+          what="refund"
+          summary={{ name: pickup.customer_name ?? "Customer", lines: [`Refund of ${money(pickup.refund_due)}`, "By bank transfer"] }}
+          onUseOnce={(details) => {
+            setOneTime(details);
+            setAccountId("once");
+            setSlide(false);
+          }}
+          onSaved={(a) => {
+            reload();
+            setAccountId(String(a.id));
+            setSlide(false);
+          }}
+        />
+      ) : (
+        <>
       <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-2.5 text-sm">
         {received.map((i) => (
           <div key={i.id} className="flex justify-between py-0.5 text-gray-600">
@@ -500,9 +542,14 @@ export function RefundPaidModal({ pickup, onClose, onDone }: { pickup: ReturnPic
           reload();
           setAccountId(String(a.id));
         }}
+        oneTime={oneTime}
+        onOneTime={setOneTime}
+        onAddDetails={() => setSlide(true)}
       />
-      <p className="text-xs text-gray-500">Make the payment first, then press the button — it records the money in the cash book and completes the return.</p>
+      <p className="text-xs text-gray-500">Pay them first, then press the button.</p>
       {error && <ErrorText>{error}</ErrorText>}
+        </>
+      )}
     </Modal>
   );
 }

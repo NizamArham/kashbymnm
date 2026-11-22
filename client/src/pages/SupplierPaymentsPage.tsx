@@ -16,7 +16,8 @@ import { SupplierPayment, SupplierBalance, Supplier, Purchase, BankAccount } fro
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Table, Th, Td, Dropdown, EmptyState, DateRangePicker, DatePicker, HelpHint, TabToggle, Modal, MoneyInput } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
-import AddBankAccountForm, { BankDetails } from "../components/AddBankAccountForm";
+import { BankDetails, oneTimeBody } from "../components/AddBankAccountForm";
+import BankDetailsSlide from "../components/BankDetailsSlide";
 
 export default function SupplierPaymentsPage() {
   const navigate = useNavigate();
@@ -64,8 +65,6 @@ export default function SupplierPaymentsPage() {
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   // Bank details typed in for THIS payment only (not saved to the supplier). Picked with the radio value "once".
   const [oneTimeAccount, setOneTimeAccount] = useState<BankDetails | null>(null);
-  // What is typed on the account details slide so far, for the preview beside it.
-  const [bankDraft, setBankDraft] = useState<BankDetails>({ bank_name: "", account_name: "", account_number: "", branch: "" });
 
   // Pay a supplier by cheque — a LIST of one or more, mixing in-hand
   // (searched by number, same pattern as looking up a purchase/sale by
@@ -385,14 +384,7 @@ export default function SupplierPaymentsPage() {
         method: method || undefined,
         ...(method === "bank_transfer"
           ? selectedBankAccountId === "once" && oneTimeAccount
-            ? {
-                one_time_account: {
-                  bank_name: oneTimeAccount.bank_name,
-                  account_number: oneTimeAccount.account_number,
-                  ...(oneTimeAccount.account_name ? { account_name: oneTimeAccount.account_name } : {}),
-                  ...(oneTimeAccount.branch ? { branch: oneTimeAccount.branch } : {}),
-                },
-              }
+            ? { one_time_account: oneTimeBody(oneTimeAccount) }
             : { bank_account_id: parseInt(selectedBankAccountId, 10) }
           : {}),
         notes: notes.trim() || undefined,
@@ -519,56 +511,23 @@ export default function SupplierPaymentsPage() {
                   </div>
                 </div>
               ) : paymentStep === 3 ? (
-                <div className="grid grid-cols-5 h-full">
-                  <div className="col-span-3 px-6 py-5 border-r border-gray-100 overflow-y-auto">
-                    <AddBankAccountForm
-                      variant="page"
-                      endpoint={`/suppliers/${supplierId}/bank-accounts`}
-                      makeDefault={supplierBankAccounts.length === 0}
-                      saveLabel="Save to supplier"
-                      onDraftChange={setBankDraft}
-                      onUseOnce={(details) => {
-                        setOneTimeAccount(details);
-                        setSelectedBankAccountId("once");
-                        setPaymentStep(2);
-                      }}
-                      onSaved={(account) => {
-                        setSupplierBankAccounts((list) => [...list, account as BankAccount]);
-                        setSelectedBankAccountId(String(account.id));
-                        setPaymentStep(2);
-                      }}
-                    />
-                  </div>
-                  <div className="col-span-2 px-5 py-5 bg-gray-50/50 overflow-y-auto space-y-4">
-                    <div>
-                      <h3 className="text-sm font-semibold text-gray-900 mb-3">Summary</h3>
-                      <div className="bg-white rounded-lg border border-gray-200 px-3 py-2.5">
-                        <p className="text-sm font-medium text-gray-900">{suppliers.find((s) => String(s.id) === supplierId)?.name}</p>
-                        <p className="text-xs text-gray-500 mt-1">
-                          Paying <span className="font-medium text-gray-700">Rs. {(parseFloat(amount) || 0).toLocaleString()}</span>
-                        </p>
-                        <p className="text-xs text-gray-500 mt-1">By bank transfer</p>
-                      </div>
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-gray-900 mb-3">Account</h3>
-                      <div className="bg-white rounded-lg border border-gray-200 px-3 py-2.5">
-                        <p className={`text-sm ${bankDraft.bank_name.trim() ? "font-medium text-gray-900" : "text-gray-400"}`}>{bankDraft.bank_name.trim() || "Bank"}</p>
-                        <p className={`text-xs mt-1 ${bankDraft.account_name.trim() || bankDraft.account_number.trim() ? "text-gray-500" : "text-gray-400"}`}>
-                          {[bankDraft.account_name.trim(), bankDraft.account_number.trim(), bankDraft.branch.trim()].filter(Boolean).join(" — ") || "Account holder — number"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="space-y-1.5 text-xs text-gray-500">
-                      <p>
-                        <span className="font-medium text-gray-700">Save to supplier</span> — kept for next time.
-                      </p>
-                      <p>
-                        <span className="font-medium text-gray-700">Use for this payment only</span> — noted on this payment, not saved.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <BankDetailsSlide
+                  endpoint={`/suppliers/${supplierId}/bank-accounts`}
+                  makeDefault={supplierBankAccounts.length === 0}
+                  who="supplier"
+                  what="payment"
+                  summary={{ name: suppliers.find((s) => String(s.id) === supplierId)?.name ?? "", lines: [`Paying Rs. ${(parseFloat(amount) || 0).toLocaleString()}`, "By bank transfer"] }}
+                  onUseOnce={(details) => {
+                    setOneTimeAccount(details);
+                    setSelectedBankAccountId("once");
+                    setPaymentStep(2);
+                  }}
+                  onSaved={(account) => {
+                    setSupplierBankAccounts((list) => [...list, account as BankAccount]);
+                    setSelectedBankAccountId(String(account.id));
+                    setPaymentStep(2);
+                  }}
+                />
               ) : (
                 <div className="grid grid-cols-5 h-full">
                   <div className="col-span-3 px-6 py-5 space-y-4 border-r border-gray-100 overflow-y-auto">

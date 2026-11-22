@@ -6,6 +6,7 @@ import { decidedLine, onlyCancelsDebt, partlyOwed } from "../lib/returnFlow";
 import { useAdminApproval } from "./AdminApproval";
 import DecisionBox from "./DecisionBox";
 import RefundMethodPicker, { useCustomerBankAccounts } from "./RefundMethodPicker";
+import { BankDetails, oneTimeBody } from "./AddBankAccountForm";
 import { RefLink } from "./ui";
 
 // One in-store return request in full: what it is, who asked and why, how it was decided — and, while it is still pending, the form to
@@ -16,6 +17,8 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
   const pending = r.status === "pending";
   const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
   const [accountId, setAccountId] = useState("");
+  // Bank details typed in for this refund only (not saved to the customer); picked with accountId "once".
+  const [oneTime, setOneTime] = useState<BankDetails | null>(null);
   // An item that was never paid for (a credit order) only cancels what is owed: nothing is paid back, so there is no refund method to choose.
   const debtOnly = pending && onlyCancelsDebt(r);
   const { accounts, defaultId, reload } = useCustomerBankAccounts(r.customer_id, pending && r.resolution === "refund" && !debtOnly && method === "bank_transfer");
@@ -25,12 +28,13 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
 
   async function approve(reason: string) {
     if (r.resolution === "refund" && !debtOnly && method === "bank_transfer" && !accountId) {
-      throw new Error("Select which of the customer's bank accounts to refund into");
+      throw new Error("Pick the account to refund into.");
     }
+    const bankTransfer = r.resolution === "refund" && !debtOnly && method === "bank_transfer";
     const decision = {
       decision_reason: reason || undefined,
       payment_method: r.resolution === "refund" && !debtOnly ? method : undefined,
-      bank_account_id: r.resolution === "refund" && !debtOnly && method === "bank_transfer" ? parseInt(accountId, 10) : undefined,
+      ...(bankTransfer ? (accountId === "once" && oneTime ? { one_time_account: oneTimeBody(oneTime) } : { bank_account_id: parseInt(accountId, 10) }) : {}),
     };
     await runWithApproval((approval) => api.put(`/returns/requests/${r.id}/approve`, decision, { approval }));
     onChanged();
@@ -145,6 +149,9 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
                     reload();
                     setAccountId(String(a.id));
                   }}
+                  oneTime={oneTime}
+                  onOneTime={setOneTime}
+                  summary={{ name: r.customer_name ?? "Customer", lines: [`Refund for ${r.invoice}`, "By bank transfer"] }}
                 />
               ) : undefined
             }

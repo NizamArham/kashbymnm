@@ -14,6 +14,7 @@ import ReturnApprovalList from "../components/ReturnApprovals";
 import ReturnRequestPanel from "../components/ReturnRequestPanel";
 import { RefundSlipMenu } from "../components/RefundSlipButton";
 import RefundMethodPicker, { useCustomerBankAccounts } from "../components/RefundMethodPicker";
+import { BankDetails, oneTimeBody } from "../components/AddBankAccountForm";
 import { AUTO_APPROVED, FLOW_LABEL, inStoreStage, fetchReturnSplit, onlyCancelsDebt, partlyOwed } from "../lib/returnFlow";
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { useSortableData } from "../lib/useSortableData";
@@ -171,6 +172,8 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
   const isAdmin = user?.role === "admin";
   const [refundMethod, setRefundMethod] = useState<"cash" | "bank_transfer">("cash");
   const [refundAccountId, setRefundAccountId] = useState("");
+  // Bank details typed in for this refund only (not saved to the customer); picked with refundAccountId "once".
+  const [refundOneTime, setRefundOneTime] = useState<BankDetails | null>(null);
   const [invoiceQuery, setInvoiceQuery] = useState("");
   const [sale, setSale] = useState<Sale | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -264,6 +267,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
     setSubmitSuccess(null);
     setRefundMethod("cash");
     setRefundAccountId("");
+    setRefundOneTime(null);
     const value = (invoiceOverride ?? invoiceQuery).trim();
     if (!value) return;
 
@@ -408,7 +412,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
         return;
       }
       if (!refundAccountId) {
-        setSubmitError("Select which of the customer's bank accounts to refund into");
+        setSubmitError("Pick the account to refund into.");
         return;
       }
     }
@@ -435,7 +439,14 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
               : cfg.reason.trim(),
           credit_expiry_days,
           ...(isAdmin && cfg.resolution === "refund"
-            ? { payment_method: refundMethod, ...(refundMethod === "bank_transfer" ? { bank_account_id: parseInt(refundAccountId, 10) } : {}) }
+            ? {
+                payment_method: refundMethod,
+                ...(refundMethod === "bank_transfer"
+                  ? refundAccountId === "once" && refundOneTime
+                    ? { one_time_account: oneTimeBody(refundOneTime) }
+                    : { bank_account_id: parseInt(refundAccountId, 10) }
+                  : {}),
+              }
             : {}),
         });
         succeededIds.push(id);
@@ -813,6 +824,9 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                   reloadRefundAccounts();
                   setRefundAccountId(String(a.id));
                 }}
+                oneTime={refundOneTime}
+                onOneTime={setRefundOneTime}
+                summary={{ name: sale?.customer_name ?? "Customer", lines: [`Refund for ${sale?.invoice ?? "this sale"}`, "By bank transfer"] }}
               />
             </div>
           )}

@@ -13,6 +13,7 @@ import { exchangeQuoteSummary, itemInActiveExchange } from "../lib/exchanges";
 import { itemInActivePickup, listPickups } from "../lib/onlineReturns";
 import { holdEndOf } from "../lib/stockHolds";
 import { refundEventByKey } from "../lib/refunds";
+import { oneTimeAccountInput, bankNoteOf, accountText } from "../lib/bankDetails";
 
 export const returnsRouter = Router();
 
@@ -52,6 +53,8 @@ const requestInput = z.object({
   // Only used when an admin records the return themselves (it is approved straight away, so how a refund is paid is decided now).
   payment_method: z.enum(["cash", "bank_transfer"]).optional(),
   bank_account_id: z.number().int().positive().optional(),
+  // Or bank details used for this refund only, not saved to the customer.
+  one_time_account: oneTimeAccountInput.optional(),
 });
 
 const decisionInput = z.object({
@@ -62,6 +65,7 @@ const decisionInput = z.object({
   // trust an address" the way cash needs nothing at all.
   payment_method: z.enum(["cash", "bank_transfer"]).optional(),
   bank_account_id: z.number().int().positive().optional(),
+  one_time_account: oneTimeAccountInput.optional(),
 });
 
 const REQUEST_SELECT = `
@@ -317,6 +321,7 @@ returnsRouter.post(
           decision_reason: isFinalSale ? data.reason : undefined,
           payment_method: data.payment_method,
           bank_account_id: data.bank_account_id,
+          one_time_account: data.one_time_account,
         }, { auto: true });
       }
       return result.lastInsertRowid;
@@ -370,14 +375,18 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
     if (!saleItem.customer_id) {
       throw new ApiError(400, "This is a walk-in sale with no customer attached — a bank transfer refund needs a real customer account. Use cash instead.");
     }
-    if (!data.bank_account_id) {
-      throw new ApiError(400, "Select which of the customer's bank accounts to refund into");
+    if (!data.bank_account_id && !data.one_time_account) {
+      throw new ApiError(400, "Pick the account to refund into.");
     }
-    const account = db
-      .prepare(`SELECT * FROM customer_bank_accounts WHERE id = ? AND customer_id = ?`)
-      .get(data.bank_account_id, saleItem.customer_id);
-    if (!account) throw new ApiError(400, "That bank account isn't on file for this customer");
+    if (data.bank_account_id) {
+      const account = db
+        .prepare(`SELECT * FROM customer_bank_accounts WHERE id = ? AND customer_id = ?`)
+        .get(data.bank_account_id, saleItem.customer_id);
+      if (!account) throw new ApiError(400, "That bank account isn't on file for this customer");
+    }
   }
+  // Details typed in for this refund only (kept on the return, not on the customer).
+  const oneTime = refundMethod === "bank_transfer" && !data.bank_account_id ? data.one_time_account : undefined;
 
   // A "refund" only ever gives back money that was actually collected, and what the customer still OWES is cleared first: a credit order
   // (or a part-paid one) returns by cancelling that debt, not by paying anything out. Whatever part of the price only cancelled debt comes off
@@ -419,8 +428,8 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
   const runApproval = db.transaction(() => {
     const returnResult = db
       .prepare(
-        `INSERT INTO returns (sale_item_id, condition, resolution, refund_amount, exchange_inventory_id, reason, pickup_deduction, written_off, refund_method, refund_account_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO returns (sale_item_id, condition, resolution, refund_amount, exchange_inventory_id, reason, pickup_deduction, written_off, refund_method, refund_account_id, refund_bank_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         request.sale_item_id,
@@ -433,7 +442,8 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
         ledgerWriteOff,
         // A refund paid now says how; one paid later (a courier return) is filled in when it is paid.
         resolution === "refund" && refund_amount > 0 && !opts?.deferPayout ? refundMethod : null,
-        resolution === "refund" && refund_amount > 0 && !opts?.deferPayout && refundMethod === "bank_transfer" ? data.bank_account_id ?? null : null
+        resolution === "refund" && refund_amount > 0 && !opts?.deferPayout && refundMethod === "bank_transfer" ? data.bank_account_id ?? null : null,
+        resolution === "refund" && refund_amount > 0 && !opts?.deferPayout && oneTime ? bankNoteOf(oneTime) : null
       );
     const returnId = returnResult.lastInsertRowid;
 
@@ -450,7 +460,7 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
       db.prepare(
         `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes)
          VALUES (?, 'expense', 'return_refund', ?, ?, ?, ?)`
-      ).run(nextTransactionCode(), refundMethod, returnId, refund_amount, `Refund for invoice ${saleItem.invoice}`);
+      ).run(nextTransactionCode(), refundMethod, returnId, refund_amount, `Refund for invoice ${saleItem.invoice}${oneTime ? ` — ${accountText(oneTime)}` : ""}`);
     }
 
     // The part of this item that was never actually paid for comes off the sale's total instead — the customer no longer owes for an item
