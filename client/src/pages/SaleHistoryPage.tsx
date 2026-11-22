@@ -725,7 +725,7 @@ export default function SaleHistoryPage() {
         {sale.invoice.startsWith("OCD") &&
           !sale.is_voided &&
           sale.payment_status !== "paid" &&
-          (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand") && (
+          (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand" || sale.delivery_partner_collects_cod === 0) && (
             <button
               onClick={() => {
                 setOpenMenuId(null);
@@ -740,7 +740,7 @@ export default function SaleHistoryPage() {
         {sale.invoice.startsWith("OCD") &&
           !sale.is_voided &&
           sale.payment_status === "paid" &&
-          (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand") && (
+          (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand" || sale.delivery_partner_collects_cod === 0) && (
             <button
               onClick={() => handleUndoCod(sale)}
               disabled={undoingId === sale.id}

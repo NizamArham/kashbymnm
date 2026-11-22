@@ -46,6 +46,7 @@ import {
   partnerLabel,
   calculateDeliveryFee,
   calculateCodAmount,
+  partnerTakesNoCod,
 } from "../lib/delivery";
 import { saveDraftSale, loadDraftSale, clearDraftSale, PosDraftSale, ManualDraft } from "../lib/posDraft";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
@@ -444,7 +445,11 @@ export default function PosPage() {
   // regardless of credit status. Store credit spent on the order counts as paid, the same as an advance —
   // otherwise the courier would be told to collect money the customer's credit has already covered
   // (the server works COD out the same way when it creates the delivery).
-  const codAmount = isCreditSale ? deliveryFee : calculateCodAmount(total, advanceAmount + storeCreditApplied, deliveryFee);
+  // A courier that takes no COD (Sri Lanka Post EMS) collects nothing at the door: the order is settled with the customer directly, and
+  // whatever is unpaid stays on their balance like any other debt.
+  const noCodPartner = partnerTakesNoCod(selectedPartner);
+  const unpaidNoCod = noCodPartner && !isCreditSale ? Math.max(0, remainingAfterCredit - advanceAmount) : 0;
+  const codAmount = noCodPartner ? 0 : isCreditSale ? deliveryFee : calculateCodAmount(total, advanceAmount + storeCreditApplied, deliveryFee);
 
   const cartIds = new Set(cart.flatMap((l) => l.units.map((u) => u.id)));
   const browserUnits = (allAvailableUnits ?? []).filter((u) => !cartIds.has(u.id));
@@ -2216,8 +2221,15 @@ export default function PosPage() {
                       )}
                       <div className="flex justify-between text-sm font-semibold pt-1 border-t border-gray-200">
                         <span>COD to collect on delivery</span>
-                        <span>Rs. {codAmount.toLocaleString()}</span>
+                        <span>{noCodPartner ? "None — no COD" : `Rs. ${codAmount.toLocaleString()}`}</span>
                       </div>
+                      {noCodPartner && (
+                        <p className="text-xs text-gray-500">
+                          {selectedPartner?.name} doesn't collect cash on delivery, so nothing is collected at the door — the order is settled with the customer
+                          directly.
+                          {unpaidNoCod > 0 ? ` Rs. ${unpaidNoCod.toLocaleString()} is still unpaid; it stays on their balance until they pay you.` : ""}
+                        </p>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -2890,7 +2902,9 @@ export default function PosPage() {
                         ? "Credit (product) + COD (delivery)"
                         : "Credit"
                       : saleType === "online"
-                      ? advanceAmount > 0
+                      ? noCodPartner
+                        ? `Settled with us directly — ${selectedPartner?.name} takes no COD${unpaidNoCod > 0 ? `, Rs. ${unpaidNoCod.toLocaleString()} stays unpaid` : ""}`
+                        : advanceAmount > 0
                         ? codAmount > 0
                           ? `Partial payment (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""}) + rest on delivery`
                           : `Paid in full (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""})`
@@ -2963,7 +2977,7 @@ export default function PosPage() {
                     </div>
                     <div className="flex justify-between text-sm font-semibold">
                       <span>COD to collect</span>
-                      <span>Rs. {codAmount.toLocaleString()}</span>
+                      <span>{noCodPartner ? "None — no COD" : `Rs. ${codAmount.toLocaleString()}`}</span>
                     </div>
                   </>
                 )}

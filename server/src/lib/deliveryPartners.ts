@@ -22,6 +22,20 @@ import { db } from "../db/connection";
   }
 }
 
+// A courier that can't collect cash at the door (Sri Lanka Post EMS...) has collects_cod = 0: its parcels never carry a COD and it isn't part
+// of courier settlement. charge_advance is what the customer has paid toward the delivery of such a parcel before the exact fare is known.
+// Added here, once, for databases created before they existed.
+{
+  const partnerCols = db.prepare(`PRAGMA table_info(delivery_partners)`).all() as { name: string }[];
+  if (partnerCols.length > 0 && !partnerCols.some((c) => c.name === "collects_cod")) {
+    db.exec(`ALTER TABLE delivery_partners ADD COLUMN collects_cod INTEGER NOT NULL DEFAULT 1`);
+  }
+  const deliveryCols = db.prepare(`PRAGMA table_info(deliveries)`).all() as { name: string }[];
+  if (deliveryCols.length > 0 && !deliveryCols.some((c) => c.name === "charge_advance")) {
+    db.exec(`ALTER TABLE deliveries ADD COLUMN charge_advance REAL NOT NULL DEFAULT 0`);
+  }
+}
+
 // An address with a country that isn't Sri Lanka is an overseas one (no country means a Sri Lankan address).
 export function isOverseasCountry(country: string | null | undefined): boolean {
   const name = (country ?? "").trim();
@@ -36,8 +50,15 @@ export interface DeliveryPartnerRow {
   tracking_url_template: string | null;
   base_fee: number;
   extra_kg_fee: number;
+  collects_cod?: number;
   is_active: number;
   sort_order: number;
+}
+
+// Does this partner collect cash at the door and settle it with us? An on-demand rider hands the cash straight over, and a courier flagged
+// collects_cod = 0 (EMS) never has any — neither is part of courier settlement.
+export function holdsCod(partner: Pick<DeliveryPartnerRow, "kind" | "collects_cod"> | undefined | null): boolean {
+  return !!partner && partner.kind !== "on_demand" && partner.collects_cod !== 0;
 }
 
 export function getPartner(code: string | null | undefined): DeliveryPartnerRow | undefined {

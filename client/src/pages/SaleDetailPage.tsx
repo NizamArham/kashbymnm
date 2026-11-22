@@ -59,13 +59,13 @@ export default function SaleDetailPage() {
 
   // Money still to come in on an order the shop (or an on-demand rider) delivers itself can be marked collected right here;
   // an order a courier delivers is settled with that courier instead.
-  const weCollect = !!sale && !sale.is_voided && !isQuotation && sale.invoice.startsWith("OCD") && (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand");
+  const weCollect = !!sale && !sale.is_voided && !isQuotation && sale.invoice.startsWith("OCD") && (!sale.delivery_partner || sale.delivery_partner_kind === "on_demand" || sale.delivery_partner_collects_cod === 0);
   const canMarkPaid = weCollect && sale!.payment_status !== "paid";
   const payments = sale?.payments ?? [];
   const codConfirmed = payments.filter((p) => p.type === "income" && (p.notes ?? "").startsWith("COD collected on delivery")).length;
   const codUndone = payments.filter((p) => p.type === "expense" && (p.notes ?? "").startsWith("Reversed payment")).length;
   const canUndoCod = weCollect && sale!.payment_status === "paid" && codConfirmed > codUndone;
-  const courierHoldsCod = !!sale?.delivery_partner && sale.delivery_partner_kind !== "on_demand";
+  const courierHoldsCod = !!sale?.delivery_partner && sale.delivery_partner_kind !== "on_demand" && sale.delivery_partner_collects_cod !== 0;
 
   // The one thing to do next on this order. The delivery stages are worked in Shipping; payment is done here.
   const next: { label: string; icon: ReactNode; onClick: () => void; title?: string } | null = (() => {

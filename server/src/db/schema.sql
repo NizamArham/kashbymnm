@@ -897,6 +897,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
   -- charge_pending = 1 on a parcel going abroad whose delivery charge isn't known yet: nothing is charged for
   -- delivery at checkout (a Sri Lankan tariff means nothing overseas) until it is added by hand, which clears it.
   charge_pending INTEGER NOT NULL DEFAULT 0,
+  -- What the customer has paid us toward the delivery of a parcel whose courier takes no COD (money in hand before the exact fare is known),
+  -- so the exact fare can be set against it: still owed, or left over. Kept apart from fee_paid, which the customer ledger reads.
+  charge_advance REAL NOT NULL DEFAULT 0,
   -- How much of delivery_fee the customer already paid at checkout (a
   -- prepaid online order that included delivery). sales.amount_paid only
   -- ever counts payment toward the PRODUCT total — the delivery fee is
@@ -947,6 +950,9 @@ CREATE TABLE IF NOT EXISTS delivery_partners (
   -- each additional kg (rounded up). Unused for 'on_demand'.
   base_fee REAL NOT NULL DEFAULT 450,
   extra_kg_fee REAL NOT NULL DEFAULT 100,
+  -- 0 for a courier that can't collect cash at the door (Sri Lanka Post EMS, say): its parcels never carry a COD, the order is settled
+  -- with the customer directly, and it isn't part of courier settlement.
+  collects_cod INTEGER NOT NULL DEFAULT 1 CHECK (collects_cod IN (0,1)),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes'))

@@ -8,7 +8,7 @@ import { applyReturnCharge } from "./courierReconciliation";
 import { citypakCreateOrder } from "../lib/citypak";
 import { fardarCreateParcel, fardarCityName, postalCodeOf } from "../lib/fardar";
 import { syncCitypak } from "../lib/courierSync";
-import { getPartner, planDelivery, isOverseasCountry, OnDemandPaidBy } from "../lib/deliveryPartners";
+import { getPartner, planDelivery, isOverseasCountry, holdsCod, OnDemandPaidBy } from "../lib/deliveryPartners";
 import { logAudit } from "../lib/auditLog";
 import { cancelExchangeForSale, exchangeForSale, recentExchangesBySale, restockSaleUnits } from "../lib/exchanges";
 import { liveCod } from "../lib/deliveryCod";
@@ -471,7 +471,8 @@ deliveriesRouter.put(
 
     const d = db
       .prepare(
-        `SELECT deliveries.*, sales.invoice, sales.is_voided, sales.payment_method AS sale_payment_method
+        `SELECT deliveries.*, sales.invoice, sales.is_voided, sales.payment_method AS sale_payment_method,
+                sales.total AS sale_total, sales.amount_paid AS sale_amount_paid
          FROM deliveries JOIN sales ON sales.id = deliveries.sale_id
          WHERE deliveries.id = ?`
       )
@@ -488,14 +489,21 @@ deliveriesRouter.put(
     const oldPartner = getPartner(d.delivery_partner);
 
     let fee: number = d.delivery_fee;
-    let cod: number = d.cod_amount;
+    // What the new courier collects at the door. A courier that takes no COD (EMS) never carries one; coming back from one, the
+    // unpaid part of the order (which it could not collect) becomes COD again, plus the delivery fee.
+    const oldNoCod = oldPartner?.kind === "courier" && !holdsCod(oldPartner);
+    const newNoCod = partner.kind === "courier" && !holdsCod(partner);
+    const unpaid = Math.max(0, (d.sale_total ?? 0) - (d.sale_amount_paid ?? 0));
+    const codBefore: number = oldNoCod ? (d.sale_payment_method === "credit" ? d.delivery_fee : unpaid + d.delivery_fee) : d.cod_amount;
+    let cod: number = newNoCod ? 0 : codBefore;
     let isFree: number = d.is_free_delivery;
     let paidBy: string | null = null;
-    let actualFare: number | null = null;
+    // An exact fare typed in for one courier (an overseas parcel) goes with the parcel to another courier; a ride-app fare does not.
+    let actualFare: number | null = partner.kind === "courier" && oldPartner?.kind === "courier" ? d.actual_fare : null;
     let riderDirect = 0;
 
     if (partner.kind === "on_demand") {
-      const priced = repriceOnDemand(d, partner, data);
+      const priced = repriceOnDemand({ ...d, cod_amount: codBefore }, partner, data);
       cod = priced.cod;
       fee = priced.plan.fee;
       isFree = priced.plan.isFree ? 1 : 0;
@@ -598,9 +606,12 @@ deliveriesRouter.put(
 
 // PUT /api/deliveries/:id/charge — set (or correct) the delivery charge of a parcel going ABROAD. Checkout doesn't price those (a
 // Sri Lankan tariff means nothing overseas): the order is made with no delivery charge and flagged `charge_pending`, and the
-// courier's real charge is typed in here once it's known — it can be packed meanwhile. 'customer' adds the charge to what the
-// customer owes (collected on delivery, like any delivery fee); 'shop' = free delivery, we pay. Allowed until the order is delivered
-// (a quote often comes after the parcel is booked).
+// courier's real fare is typed in here once it's known — it can be packed meanwhile. 'customer' charges the customer the fare;
+// 'shop' = free delivery, we pay it (the fare is then optional, kept as our cost). Allowed until the order is delivered (the exact
+// fare often comes after the parcel is booked).
+// Where the courier collects the money (it takes COD), the charge is added to what is collected at the door. A courier that takes
+// no COD (EMS) collects nothing: the customer settles the charge with us directly, so COD stays 0 and `charge_advance` records what
+// they have already paid us toward it, to set the exact fare against.
 deliveriesRouter.put(
   "/:id/charge",
   requireAdminOrApproval("Setting a delivery charge"),
@@ -609,6 +620,7 @@ deliveriesRouter.put(
       .object({
         delivery_charge: z.number().nonnegative().optional(),
         paid_by: z.enum(["customer", "shop"]),
+        charge_advance: z.number().nonnegative().optional(),
       })
       .parse(req.body);
 
@@ -636,7 +648,9 @@ deliveriesRouter.put(
       throw new ApiError(400, "Enter the delivery charge.");
     }
 
+    const noCod = !holdsCod(partner);
     const fee = data.paid_by === "customer" ? data.delivery_charge! : 0;
+    const fare = data.delivery_charge && data.delivery_charge > 0 ? data.delivery_charge : null;
     if (d.fee_paid > fee) {
       throw new ApiError(
         409,
@@ -644,23 +658,31 @@ deliveriesRouter.put(
       );
     }
     // A credit order only ever collects the delivery charge on delivery; an ordinary one owes whatever was unpaid, adjusted by how the
-    // delivery charge changed — the same rule checkout and "set the fare later" use.
-    const cod = d.sale_payment_method === "credit" ? fee : Math.max(0, d.cod_amount - d.delivery_fee + fee);
+    // delivery charge changed — the same rule checkout and "set the fare later" use. A courier that takes no COD collects nothing.
+    const cod = noCod ? 0 : d.sale_payment_method === "credit" ? fee : Math.max(0, d.cod_amount - d.delivery_fee + fee);
+    // What the customer has already paid toward it (only tracked where the charge isn't collected by the courier).
+    const advance = noCod ? data.charge_advance ?? d.charge_advance ?? 0 : 0;
 
-    db.prepare(`UPDATE deliveries SET delivery_fee = ?, cod_amount = ?, is_free_delivery = ?, charge_pending = 0 WHERE id = ?`).run(
-      fee,
-      cod,
-      data.paid_by === "shop" ? 1 : 0,
-      d.id
-    );
+    db.prepare(
+      `UPDATE deliveries SET delivery_fee = ?, cod_amount = ?, is_free_delivery = ?, actual_fare = ?, charge_advance = ?, charge_pending = 0 WHERE id = ?`
+    ).run(fee, cod, data.paid_by === "shop" ? 1 : 0, fare, advance, d.id);
 
+    const owed = fee - advance;
     logAudit(
       actorOf(req),
       "delivery_charge_set",
       "delivery",
       d.id,
       `${d.invoice} (${partner?.name ?? d.delivery_partner ?? "no partner"}${d.address_country ? `, to ${String(d.address_country).trim()}` : ""}): ${
-        data.paid_by === "shop" ? "free for the customer — we pay" : `delivery charge Rs. ${fee.toLocaleString()} added to the customer's bill`
+        data.paid_by === "shop"
+          ? `free for the customer — we pay${fare ? ` (fare Rs. ${fare.toLocaleString()})` : ""}`
+          : `delivery charge Rs. ${fee.toLocaleString()}${noCod ? "" : " added to the customer's bill"}`
+      }${
+        noCod
+          ? `; customer has paid Rs. ${advance.toLocaleString()} toward it — ${
+              owed > 0 ? `Rs. ${owed.toLocaleString()} still owed` : owed < 0 ? `Rs. ${(-owed).toLocaleString()} left over` : "settled"
+            }`
+          : ""
       }`
     );
     res.json(db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(d.id));

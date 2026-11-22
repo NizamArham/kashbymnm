@@ -23,6 +23,8 @@ const partnerFields = {
     .refine((v) => !v || v.includes("{tracking}"), "The tracking link must contain {tracking} where the number goes"),
   base_fee: z.number().nonnegative().default(450),
   extra_kg_fee: z.number().nonnegative().default(100),
+  // false for a courier that can't collect cash at the door (EMS): no COD on its parcels, settled with the customer directly.
+  collects_cod: z.boolean().default(true),
   is_active: z.boolean().default(true),
 };
 
@@ -56,8 +58,8 @@ deliveryPartnersRouter.post(
 
     const { next } = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM delivery_partners`).get() as { next: number };
     db.prepare(
-      `INSERT INTO delivery_partners (code, name, kind, waybill_code, tracking_url_template, base_fee, extra_kg_fee, is_active, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO delivery_partners (code, name, kind, waybill_code, tracking_url_template, base_fee, extra_kg_fee, collects_cod, is_active, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       data.code,
       data.name,
@@ -66,6 +68,7 @@ deliveryPartnersRouter.post(
       data.tracking_url_template || null,
       data.base_fee,
       data.extra_kg_fee,
+      data.kind === "courier" && !data.collects_cod ? 0 : 1,
       data.is_active ? 1 : 0,
       next
     );
@@ -88,7 +91,7 @@ deliveryPartnersRouter.put(
 
     db.prepare(
       `UPDATE delivery_partners
-       SET name = ?, kind = ?, waybill_code = ?, tracking_url_template = ?, base_fee = ?, extra_kg_fee = ?, is_active = ?
+       SET name = ?, kind = ?, waybill_code = ?, tracking_url_template = ?, base_fee = ?, extra_kg_fee = ?, collects_cod = ?, is_active = ?
        WHERE code = ?`
     ).run(
       data.name,
@@ -97,9 +100,26 @@ deliveryPartnersRouter.put(
       data.tracking_url_template || null,
       data.base_fee,
       data.extra_kg_fee,
+      data.kind === "courier" && !data.collects_cod ? 0 : 1,
       data.is_active ? 1 : 0,
       existing.code
     );
+
+    // An on-demand partner turned into an ordinary courier (an overseas courier first set up as "on-demand" so its fare could be left for
+    // later): the parcels that were on hold waiting for a fare are now waiting for a delivery charge instead — which doesn't hold up packing.
+    let nowAwaitingCharge = 0;
+    if (existing.kind === "on_demand" && data.kind === "courier") {
+      nowAwaitingCharge = db
+        .prepare(
+          // (An on-demand order carries its invoice number as its tracking barcode and a "who pays" label; a courier's parcel has neither —
+          // it gets the courier's own tracking number when it is packed.)
+          `UPDATE deliveries SET charge_pending = 1, delivery_paid_by = NULL,
+             tracking_number = CASE WHEN tracking_number = (SELECT invoice FROM sales s WHERE s.id = deliveries.sale_id) THEN NULL ELSE tracking_number END
+           WHERE delivery_partner = ? AND delivery_status IN ('pending', 'packed', 'dispatched')
+             AND actual_fare IS NULL AND rider_direct = 0 AND is_free_delivery = 0 AND delivery_fee = 0`
+        )
+        .run(existing.code).changes;
+    }
 
     logAudit(
       req.user!,
@@ -108,7 +128,9 @@ deliveryPartnersRouter.put(
       null,
       `Edited delivery partner ${data.name} [${existing.code}]${existing.is_active && !data.is_active ? " — deactivated" : ""}${
         !existing.is_active && data.is_active ? " — reactivated" : ""
-      }`
+      }${existing.collects_cod !== 0 && data.kind === "courier" && !data.collects_cod ? " — no longer collects cash on delivery" : ""}${
+        existing.collects_cod === 0 && data.collects_cod ? " — collects cash on delivery again" : ""
+      }${nowAwaitingCharge ? ` — ${nowAwaitingCharge} parcel(s) that were waiting for a fare now wait for a delivery charge` : ""}`
     );
     res.json(getPartner(existing.code));
   })

@@ -6,7 +6,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole, AuthUser } from "../lib/auth";
 import { requireAdminOrApproval, approveIfNeeded, recordedByAdmin, actorOf } from "../lib/approval";
 import { logAudit } from "../lib/auditLog";
-import { getPartner, planDelivery, isOverseasCountry, DeliveryPartnerRow } from "../lib/deliveryPartners";
+import { getPartner, planDelivery, isOverseasCountry, holdsCod, DeliveryPartnerRow } from "../lib/deliveryPartners";
 import { storeCreditSources } from "../lib/storeCreditSources";
 import { loyaltyBalance } from "../lib/loyalty";
 import {
@@ -472,7 +472,7 @@ salesRouter.get(
     const rows = db
       .prepare(
         `SELECT sales.*, customers.name as customer_name, customers.customer_code, customers.phone as customer_phone,
-                deliveries.delivery_partner, delivery_partners.kind as delivery_partner_kind,
+                deliveries.delivery_partner, delivery_partners.kind as delivery_partner_kind, delivery_partners.collects_cod as delivery_partner_collects_cod,
                 deliveries.delivery_status as delivery_status, ${LIVE_COD_SQL} as delivery_cod_amount, ${RETURNED_OFF_SQL},
                 (SELECT MAX(hi.held_until) FROM inventory hi
                   WHERE hi.held_for_sale_id = sales.id AND hi.held_until > datetime('now', '+330 minutes')) AS hold_until,
@@ -553,8 +553,8 @@ salesRouter.get(
 
     const delivery = db
       .prepare(
-        `SELECT d.id, d.delivery_status, d.delivery_fee, d.is_free_delivery, d.pickup_collected, d.rider_direct,
-                d.actual_fare, d.delivery_partner, dp.kind, COALESCE(dp.name, d.delivery_partner) AS partner_name
+        `SELECT d.id, d.delivery_status, d.delivery_fee, d.is_free_delivery, d.pickup_collected, d.rider_direct, d.charge_pending,
+                d.actual_fare, d.delivery_partner, dp.kind, dp.collects_cod, COALESCE(dp.name, d.delivery_partner) AS partner_name
          FROM deliveries d LEFT JOIN delivery_partners dp ON dp.code = d.delivery_partner
          WHERE d.sale_id = ?`
       )
@@ -583,6 +583,11 @@ salesRouter.get(
         if (recon) {
           courierCost = recon.courier_charge + recon.return_charge;
           estimated = !recon.charge_confirmed;
+        } else if (delivery.actual_fare != null) {
+          // The exact fare typed in by hand (an overseas courier, or one that takes no COD and so isn't settled).
+          courierCost = delivery.actual_fare;
+        } else if (delivery.collects_cod === 0 || delivery.charge_pending) {
+          note = "The courier's fare isn't entered yet.";
         } else if (delivery.partner_name) {
           note = "The courier's charge isn't known until the parcel is dispatched.";
         }
@@ -634,7 +639,7 @@ salesRouter.get(
                 customers.phone as customer_phone, deliveries.delivery_partner,
                 delivery_partners.name as delivery_partner_name,
                 delivery_partners.waybill_code as delivery_partner_waybill_code,
-                delivery_partners.kind as delivery_partner_kind,
+                delivery_partners.kind as delivery_partner_kind, delivery_partners.collects_cod as delivery_partner_collects_cod,
                 deliveries.delivery_fee, deliveries.is_free_delivery as delivery_is_free,
                 deliveries.delivery_paid_by, deliveries.actual_fare as delivery_actual_fare,
                 deliveries.rider_direct as delivery_rider_direct, deliveries.charge_pending as delivery_charge_pending, ${LIVE_COD_SQL} as delivery_cod_amount, ${RETURNED_OFF_SQL},
@@ -794,6 +799,9 @@ salesRouter.post(
     if (data.exchange) {
       if (data.sale_type !== "online") throw new ApiError(400, "An exchange by delivery has to be an online order.");
       if (!partner) throw new ApiError(400, "Pick the delivery partner who will deliver the replacement and collect the old item.");
+      if (partner.kind === "courier" && partner.collects_cod === 0) {
+        throw new ApiError(400, `${partner.name} doesn't collect cash on delivery, so it can't take the old item or any money back — pick another courier.`);
+      }
       if (isCredit) throw new ApiError(400, "An exchange can't be billed on credit.");
       exchangeSources = checkExchangeSources(data.exchange.old_sale_item_ids, data.customer_id);
     }
@@ -1047,7 +1055,12 @@ salesRouter.post(
         // and the customer's share of the pickup charge rides along. Store credit
         // spent on the order counts as paid, like any other payment — otherwise a
         // courier would be sent to collect money the customer has already covered.
-        const cod_amount = data.is_credit_order
+        // A courier that takes no COD (EMS) never carries one: the order is settled with the customer directly, and what is unpaid
+        // stays on their balance like any other debt.
+        const noCod = !!partner && partner.kind === "courier" && partner.collects_cod === 0;
+        const cod_amount = noCod
+          ? 0
+          : data.is_credit_order
           ? delivery_fee
           : Math.max(
               0,
@@ -1524,12 +1537,13 @@ salesRouter.put(
     // straight over — so it's confirmed here like a self-delivery.
     const delivery = db
       .prepare(
-        `SELECT deliveries.delivery_partner, delivery_partners.kind as kind
+        `SELECT deliveries.delivery_partner, delivery_partners.kind as kind, delivery_partners.collects_cod as collects_cod
          FROM deliveries LEFT JOIN delivery_partners ON delivery_partners.code = deliveries.delivery_partner
          WHERE deliveries.sale_id = ?`
       )
-      .get(req.params.id) as { delivery_partner: string | null; kind: string | null } | undefined;
-    if (delivery && delivery.delivery_partner && delivery.kind !== "on_demand") {
+      .get(req.params.id) as { delivery_partner: string | null; kind: string | null; collects_cod: number | null } | undefined;
+    // A courier that takes no COD (EMS) never holds any, so it is confirmed here like a self-delivery too.
+    if (delivery && delivery.delivery_partner && delivery.kind !== "on_demand" && delivery.collects_cod !== 0) {
       throw new ApiError(
         409,
         "This order was shipped via a courier — its COD is collected by them and settled separately (Couriers page), not confirmed here."

@@ -11,7 +11,7 @@ import ChangePartnerModal from "../components/ChangePartnerModal";
 import DeliveryFareModal from "../components/DeliveryFareModal";
 import DeliveryChargeModal from "../components/DeliveryChargeModal";
 import { useAdminApproval } from "../components/AdminApproval";
-import { courierTrackingUrl, waybillShopCode, partnerLabel as partnerName, useDeliveryPartners, waybillItemsDescription, isAwaitingFare, isAwaitingCharge, paidByOf, findPartner } from "../lib/delivery";
+import { courierTrackingUrl, waybillShopCode, partnerLabel as partnerName, useDeliveryPartners, waybillItemsDescription, isAwaitingFare, isAwaitingCharge, paidByOf, findPartner, partnerTakesNoCod, deliveryMoney } from "../lib/delivery";
 import { generateWaybillLabelPdf, generateExchangeWaybillsPdf, returnItemsOf } from "../lib/waybillLabelPdf";
 import { WaybillLabelData } from "../components/WaybillLabel";
 import { applyBusinessInfoToReturnAddress } from "../lib/businessInfo";
@@ -112,6 +112,8 @@ function partnerLabel(d: Delivery): string {
 // (and so what's collected on delivery) isn't known yet.
 // The same goes for a parcel going abroad that is waiting for its delivery charge.
 function CodCell({ delivery, awaitingFare }: { delivery: Delivery; awaitingFare: boolean }) {
+  // A courier that takes no COD (EMS) collects nothing at the door, whatever the order is worth.
+  if (partnerTakesNoCod(findPartner(delivery.delivery_partner))) return <Badge label="No COD" tone="neutral" />;
   const waitingFor = awaitingFare ? "fare" : isAwaitingCharge(delivery) ? "charge" : null;
   if (delivery.cod_amount > 0) {
     return (
@@ -122,6 +124,32 @@ function CodCell({ delivery, awaitingFare }: { delivery: Delivery; awaitingFare:
     );
   }
   return waitingFor ? <Badge label={waitingFor === "fare" ? "Fare pending" : "Charge pending"} tone="neutral" /> : <Badge label="Prepaid" tone="neutral" />;
+}
+
+// Where the delivery money stands on a parcel whose courier takes no COD (EMS): the customer settles it with us directly, so show the charge,
+// what they have paid toward it, and what is still owed — or left over — once the exact fare is in.
+function DeliveryMoneyLine({ d }: { d: Delivery }) {
+  if (!partnerTakesNoCod(findPartner(d.delivery_partner))) return null;
+  const m = deliveryMoney(d);
+  if (d.charge_pending) {
+    return <div className="text-xs text-amber-700">{m.paid > 0 ? `Fare to add · customer has paid ${money(m.paid)}` : "Fare to add"}</div>;
+  }
+  if (d.is_free_delivery) {
+    return <div className="text-xs text-gray-500">{m.paid > 0 ? `Free for the customer · give back ${money(m.paid)}` : "Free for the customer"}</div>;
+  }
+  if (m.charge <= 0 && m.paid <= 0) return null;
+  return (
+    <div className="text-xs text-gray-500">
+      Delivery {money(m.charge)} · paid {money(m.paid)} ·{" "}
+      {m.balance > 0 ? (
+        <span className="font-medium text-amber-700">owes {money(m.balance)}</span>
+      ) : m.balance < 0 ? (
+        <span className="font-medium text-gray-700">{money(-m.balance)} left over</span>
+      ) : (
+        "settled"
+      )}
+    </div>
+  );
 }
 
 // What the courier itself says about the parcel (e.g. "Out for delivery"),
@@ -969,6 +997,7 @@ export default function DeliveriesPage() {
                             <EditFareLink d={d} />
                             <ChargeLink d={d} />
                           </div>
+                          <DeliveryMoneyLine d={d} />
                         </Td>
                         <Td>
                           <PrimaryAction d={d} />
@@ -1044,6 +1073,7 @@ export default function DeliveriesPage() {
                           <ChangeCourierLink d={d} />
                           <EditFareLink d={d} />
                           <ChargeLink d={d} />
+                          <DeliveryMoneyLine d={d} />
                         </span>
                       }
                     />

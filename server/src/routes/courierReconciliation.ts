@@ -5,7 +5,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
-import { getPartner, tariffFor } from "../lib/deliveryPartners";
+import { getPartner, tariffFor, holdsCod } from "../lib/deliveryPartners";
 
 export const courierReconciliationRouter = Router();
 courierReconciliationRouter.use(requireAuth, requireRole("admin"));
@@ -105,7 +105,7 @@ function syncDispatchedRows() {
     FROM deliveries
     WHERE delivery_status IN ('dispatched', 'delivered', 'returned')
       AND delivery_partner IS NOT NULL
-      AND delivery_partner NOT IN (SELECT code FROM delivery_partners WHERE kind = 'on_demand')
+      AND delivery_partner NOT IN (SELECT code FROM delivery_partners WHERE kind = 'on_demand' OR collects_cod = 0)
   `).all() as Array<{ id: number; delivery_partner: string; cod_amount: number; package_weight_kg: number | null; delivery_fee: number; is_free_delivery: number }>;
   const insert = db.prepare(`
     INSERT OR IGNORE INTO courier_reconciliations (delivery_id, courier_partner, cod_amount, courier_charge, estimated_charge)
@@ -131,9 +131,9 @@ export function applyReturnCharge(delivery: {
   is_free_delivery: number;
 }) {
   if (!delivery.delivery_partner) return;
-  // An on-demand rider (Uber, PickMe...) isn't a courier we settle COD
-  // with, so there's no reconciliation row to add a return charge to.
-  if (getPartner(delivery.delivery_partner)?.kind === "on_demand") return;
+  // An on-demand rider (Uber, PickMe...), or a courier that takes no COD (EMS), isn't one we settle COD with, so there's no
+  // reconciliation row to add a return charge to.
+  if (!holdsCod(getPartner(delivery.delivery_partner))) return;
   ensureTable();
   const charge = chargeFor(delivery);
   db.prepare(
@@ -162,7 +162,7 @@ export function addPickupCharge(
   amount: number
 ) {
   if (!(amount > 0) || !delivery.delivery_partner) return;
-  if (getPartner(delivery.delivery_partner)?.kind === "on_demand") return;
+  if (!holdsCod(getPartner(delivery.delivery_partner))) return;
   ensureTable();
   const estimate = chargeFor(delivery);
   db.prepare(

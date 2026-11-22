@@ -529,6 +529,8 @@ export interface Sale {
   delivery_partner_name?: string | null;
   delivery_partner_waybill_code?: string | null;
   delivery_partner_kind?: "courier" | "on_demand" | null;
+  // 0 when the courier takes no cash on delivery (EMS).
+  delivery_partner_collects_cod?: number | null;
   // The courier's own waybill / tracking number, once there is one (for an
   // on-demand app it's just the invoice number again).
   delivery_tracking_number?: string | null;
@@ -743,6 +745,8 @@ export interface Delivery {
   actual_fare?: number | null;
   // 1 on a parcel going abroad whose delivery charge hasn't been added yet (checkout doesn't price those).
   charge_pending?: number | null;
+  // What the customer has paid us toward the delivery of a parcel whose courier takes no COD.
+  charge_advance?: number | null;
   // The courier's own latest status wording and when they reported it —
   // shown as-is next to our delivery_status.
   courier_status?: string | null;

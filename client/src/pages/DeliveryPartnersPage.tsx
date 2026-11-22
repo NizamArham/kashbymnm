@@ -54,6 +54,7 @@ function PartnerFormModal({
   const [kind, setKind] = useState<Kind>(partner?.kind ?? "courier");
   const [waybillCode, setWaybillCode] = useState(partner?.waybill_code ?? "");
   const [trackingUrl, setTrackingUrl] = useState(partner?.tracking_url_template ?? "");
+  const [collectsCod, setCollectsCod] = useState(partner ? partner.collects_cod !== 0 : true);
   const [baseFee, setBaseFee] = useState(String(partner?.base_fee ?? 450));
   const [extraKgFee, setExtraKgFee] = useState(String(partner?.extra_kg_fee ?? 100));
   const [isActive, setIsActive] = useState(partner ? !!partner.is_active : true);
@@ -79,6 +80,7 @@ function PartnerFormModal({
         tracking_url_template: trackingUrl.trim() || undefined,
         base_fee: parseFloat(baseFee) || 0,
         extra_kg_fee: parseFloat(extraKgFee) || 0,
+        collects_cod: kind === "courier" ? collectsCod : true,
         is_active: isActive,
       };
       if (editing) await api.put(`/delivery-partners/${partner!.code}`, body);
@@ -157,6 +159,16 @@ function PartnerFormModal({
 
       {kind === "courier" && (
         <>
+          <label className="mb-4 flex cursor-pointer items-start gap-2 text-sm text-gray-800">
+            <input type="checkbox" checked={collectsCod} onChange={(e) => setCollectsCod(e.target.checked)} className="mt-0.5 rounded" />
+            <span>
+              Collects cash on delivery (COD)
+              <span className="block text-xs text-gray-500">
+                Untick for a courier that can't take cash at the door (Sri Lanka Post EMS…). Its parcels then never carry a COD — the order is settled with
+                the customer directly — and it isn't part of courier settlement.
+              </span>
+            </span>
+          </label>
           <FormGroup>
             <Label>
               Tracking link (optional)
@@ -196,6 +208,7 @@ function PartnerFormModal({
 
 function pricingText(p: DeliveryPartnerInfo): string {
   if (p.kind === "on_demand") return "Fare typed in per order";
+  if (p.collects_cod === 0) return "No COD · charge settled with the customer";
   return `Rs. ${p.base_fee.toLocaleString()} first kg + Rs. ${p.extra_kg_fee.toLocaleString()}/extra kg`;
 }
 
@@ -215,6 +228,7 @@ export default function DeliveryPartnersPage() {
         tracking_url_template: p.tracking_url_template ?? undefined,
         base_fee: p.base_fee,
         extra_kg_fee: p.extra_kg_fee,
+        collects_cod: p.collects_cod !== 0,
         is_active: !p.is_active,
       });
       await refresh();
@@ -267,7 +281,7 @@ export default function DeliveryPartnersPage() {
                     <Td>
                       <span className="inline-flex items-center gap-1.5">
                         {p.kind === "on_demand" ? <Bike size={14} className="text-gray-400" /> : <Truck size={14} className="text-gray-400" />}
-                        {p.kind === "on_demand" ? "On-demand" : "Courier"}
+                        {p.kind === "on_demand" ? "On-demand" : p.collects_cod === 0 ? "Courier · no COD" : "Courier"}
                       </span>
                     </Td>
                     <Td>{p.waybill_code}</Td>
@@ -305,7 +319,7 @@ export default function DeliveryPartnersPage() {
                   <div className="min-w-0">
                     <p className="font-medium text-gray-900">{p.name}</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      {p.code} · {p.kind === "on_demand" ? "On-demand" : "Courier"}
+                      {p.code} · {p.kind === "on_demand" ? "On-demand" : p.collects_cod === 0 ? "Courier · no COD" : "Courier"}
                     </p>
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">

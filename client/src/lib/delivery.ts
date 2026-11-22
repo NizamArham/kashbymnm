@@ -17,6 +17,8 @@ export interface DeliveryPartnerInfo {
   tracking_url_template: string | null;
   base_fee: number;
   extra_kg_fee: number;
+  // 0 for a courier that can't collect cash at the door (Sri Lanka Post EMS...): no COD on its parcels, settled with the customer directly.
+  collects_cod?: number;
   is_active: number;
   sort_order: number;
 }
@@ -97,6 +99,20 @@ export function isAwaitingFare(
   if (!d.delivery_partner || d.rider_direct || d.actual_fare != null) return false;
   if (d.delivery_status === "delivered" || d.delivery_status === "returned" || d.delivery_status === "cancelled") return false;
   return partners.find((p) => p.code === d.delivery_partner)?.kind === "on_demand";
+}
+
+// A courier that takes no COD (EMS): nothing is collected at the door, so its parcels carry no COD and the delivery charge is settled with
+// the customer directly.
+export function partnerTakesNoCod(partner: Pick<DeliveryPartnerInfo, "kind" | "collects_cod"> | null | undefined): boolean {
+  return !!partner && partner.kind === "courier" && partner.collects_cod === 0;
+}
+
+// Where the delivery charge of a parcel on a no-COD courier stands: the charge itself, what the customer has paid toward it so far, and the
+// difference — still owed by them (positive), or left over with us (negative).
+export function deliveryMoney(d: { delivery_fee: number; charge_advance?: number | null }): { charge: number; paid: number; balance: number } {
+  const charge = d.delivery_fee ?? 0;
+  const paid = d.charge_advance ?? 0;
+  return { charge, paid, balance: charge - paid };
 }
 
 // A parcel going abroad whose delivery charge hasn't been added yet (checkout doesn't price those). Unlike a fare it never holds the order up
