@@ -118,14 +118,14 @@ export default function AddBankAccountForm({
           <Input value={number} onChange={(e) => setNumber(e.target.value)} />
         </FormGroup>
         {error && <ErrorText>{error}</ErrorText>}
-        <div className="mt-1 flex flex-wrap gap-2">
+        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Button variant="primary" onClick={save} disabled={busy}>
             {busy ? "Saving…" : saveLabel}
           </Button>
           {onUseOnce && (
-            <Button onClick={useOnce} disabled={busy}>
+            <button type="button" onClick={useOnce} disabled={busy} className="text-sm text-gray-600 underline hover:text-gray-900 disabled:opacity-50">
               {useOnceLabel}
-            </Button>
+            </button>
           )}
           {onCancel && (
             <Button onClick={onCancel} disabled={busy}>
@@ -146,14 +146,14 @@ export default function AddBankAccountForm({
       <Input placeholder="Account holder name" value={holder} onChange={(e) => setHolder(e.target.value)} />
       <Input placeholder="Account number" value={number} onChange={(e) => setNumber(e.target.value)} />
       {error && <ErrorText>{error}</ErrorText>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button size="sm" variant="primary" onClick={save} disabled={busy}>
           {busy ? "Saving…" : saveLabel}
         </Button>
         {onUseOnce && (
-          <Button size="sm" onClick={useOnce} disabled={busy}>
+          <button type="button" onClick={useOnce} disabled={busy} className="text-xs text-gray-600 underline hover:text-gray-900 disabled:opacity-50">
             {useOnceLabel}
-          </Button>
+          </button>
         )}
         {onCancel && (
           <Button size="sm" onClick={onCancel} disabled={busy}>
