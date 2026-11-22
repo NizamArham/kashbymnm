@@ -33,6 +33,7 @@ import {
   MoneyInput,
 } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
+import AccountChooser, { PayoutAccountBody } from "../components/AccountChooser";
 
 type PurchasesTab = "record" | "pending" | "history" | "returns";
 type PurchaseSortKey = "code" | "date" | "supplier" | "total_cost" | "paid";
@@ -83,6 +84,8 @@ export default function PurchasesPage() {
   const [lines, setLines] = useState<DraftLine[]>([{ description: "", quantity: "", unit_cost: "", product_type: "OG" }]);
   const [amountPaid, setAmountPaid] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "card" | "cheque">("cash");
+  // For a bank transfer: the supplier's account it goes to (a saved one, or details for this payment only).
+  const [payoutAccount, setPayoutAccount] = useState<PayoutAccountBody | null>(null);
   // Only relevant when paymentMethod is "cheque" — which kind:
   const [chequeKind, setChequeKind] = useState<"in_hand" | "own">("in_hand");
   const [chequeSearchNumber, setChequeSearchNumber] = useState("");
@@ -222,6 +225,10 @@ export default function PurchasesPage() {
     }
 
     const paidAmountNum = parseFloat(amountPaid) || 0;
+    if (paidAmountNum > 0 && paymentMethod === "bank_transfer" && !payoutAccount) {
+      setFormError("Pick the account to send it to.");
+      return;
+    }
     if (paidAmountNum > 0 && paymentMethod === "cheque") {
       if (chequeKind === "in_hand" && !chequeMatch) {
         setFormError("Find and select an in-hand cheque first");
@@ -250,6 +257,7 @@ export default function PurchasesPage() {
         })),
         amount_paid: paidAmountNum,
         payment_method: paidAmountNum > 0 ? paymentMethod : undefined,
+        ...(paidAmountNum > 0 && paymentMethod === "bank_transfer" ? payoutAccount : {}),
         cheque_kind: paidAmountNum > 0 && paymentMethod === "cheque" ? chequeKind : undefined,
         cheque_receipt_id: paidAmountNum > 0 && paymentMethod === "cheque" && chequeKind === "in_hand" ? chequeMatch?.id : undefined,
         cheque_number: paidAmountNum > 0 && paymentMethod === "cheque" && chequeKind === "own" ? ownChequeNumber.trim() : undefined,
@@ -276,6 +284,7 @@ export default function PurchasesPage() {
       setLines([{ description: "", quantity: "", unit_cost: "", product_type: "OG" }]);
       setAmountPaid("");
       setPaymentMethod("cash");
+      setPayoutAccount(null);
       setChequeKind("in_hand");
       setChequeSearchNumber("");
       setChequeMatch(null);
@@ -683,6 +692,24 @@ export default function PurchasesPage() {
                   ]}
                 />
               </FormGroup>
+
+              {paymentMethod === "bank_transfer" && (
+                <FormGroup>
+                  <AccountChooser
+                    owner="supplier"
+                    ownerId={supplierId ? parseInt(supplierId, 10) : null}
+                    what="payment"
+                    summary={{
+                      name: suppliers.find((s) => String(s.id) === supplierId)?.name ?? "Supplier",
+                      lines: [`Paying Rs. ${(parseFloat(amountPaid) || 0).toLocaleString()}`, "By bank transfer"],
+                    }}
+                    onChange={(a) => {
+                      setPayoutAccount(a);
+                      if (a) setFormError((e) => (e === "Pick the account to send it to." ? null : e));
+                    }}
+                  />
+                </FormGroup>
+              )}
 
               {paymentMethod === "cheque" && (
                 <div className="border border-gray-200 rounded-xl p-3 mb-3">

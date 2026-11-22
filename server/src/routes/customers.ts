@@ -14,6 +14,7 @@ import { WITH_COURIER_SQL, ON_DELIVERY_SQL, REAL_OWED_SQL } from "../lib/owedSql
 import { maskAccount, refundEventsForCustomer, returnedEventsForCustomer } from "../lib/refunds";
 import { returnedValueForCustomer } from "../lib/returnedRevenue";
 import { refundStoreCredit, usableStoreCredit } from "../lib/storeCreditRefund";
+import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
 
 export const customersRouter = Router();
 
@@ -1250,23 +1251,35 @@ customersRouter.post(
   requireRole("admin"),
   asyncHandler(async (req, res) => {
     const data = z
-      .object({ amount: z.number().positive(), method: z.enum(["cash", "bank_transfer"]), note: z.string().optional() })
+      .object({
+        amount: z.number().positive(),
+        method: z.enum(["cash", "bank_transfer"]),
+        note: z.string().optional(),
+        // For a bank transfer: a saved account of this customer, or details used for this refund only.
+        bank_account_id: z.number().int().positive().optional(),
+        one_time_account: oneTimeAccountInput.optional(),
+      })
       .parse(req.body);
     const customer = db.prepare(`SELECT id, name FROM customers WHERE id = ?`).get(req.params.id) as { id: number; name: string } | undefined;
     if (!customer) throw new ApiError(404, "Customer not found");
 
+    const account =
+      data.method === "bank_transfer"
+        ? resolvePayoutAccount({ owner: "customer", ownerId: customer.id, bank_account_id: data.bank_account_id, one_time_account: data.one_time_account })
+        : null;
     const { transaction_code } = refundStoreCredit({
       customerId: customer.id,
       amount: data.amount,
       method: data.method,
       note: data.note?.trim() || "refund requested by the customer",
+      account,
     });
     logAudit(
       req.user!,
       "store_credit_refund",
       "customer",
       customer.id,
-      `Refunded Rs. ${data.amount.toLocaleString()} of ${customer.name}'s store credit (${data.method.replace("_", " ")}) — ${transaction_code}`
+      `Refunded Rs. ${data.amount.toLocaleString()} of ${customer.name}'s store credit (${data.method.replace("_", " ")}${account ? ` to ${account.bank_name} ${account.account_number}` : ""}) — ${transaction_code}`
     );
     res.json({ transaction_code, store_credit: usableStoreCredit(customer.id) });
   })

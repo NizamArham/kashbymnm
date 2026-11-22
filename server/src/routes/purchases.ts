@@ -6,6 +6,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { toPayByPurchase, toPayFor } from "../lib/supplierOwing";
+import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
 
 export const purchasesRouter = Router();
 
@@ -122,6 +123,9 @@ const pendingPurchaseInput = z.object({
   lines: z.array(pendingPurchaseLineInput).min(1, "Add at least one line"),
   amount_paid: z.number().nonnegative().default(0),
   payment_method: z.string().optional(),
+  // For a bank transfer: a saved account of this supplier, or details used for this payment only.
+  bank_account_id: z.number().int().positive().optional(),
+  one_time_account: oneTimeAccountInput.optional(),
   description: z.string().optional(),
   // Only meaningful when payment_method is 'cheque'. 'in_hand' pays
   // using a cheque already received from a customer (found by number);
@@ -276,10 +280,16 @@ purchasesRouter.post(
           // No cash_book entry here — a cheque isn't real cash yet,
           // regardless of which kind. That only happens once it clears.
         } else {
+          // A bank transfer says which account it went to ("— HNB 0123", the same text a supplier payment gets).
+          const payee =
+            data.payment_method === "bank_transfer"
+              ? resolvePayoutAccount({ owner: "supplier", ownerId: data.supplier_id, bank_account_id: data.bank_account_id, one_time_account: data.one_time_account })
+              : null;
+          const accountNote = payee ? ` — ${payee.bank_name} ${payee.account_number}` : "";
           db.prepare(
             `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes)
              VALUES (?, 'expense', 'purchase', ?, ?, ?, ?)`
-          ).run(nextTransactionCode(), data.payment_method ?? null, purchaseId, data.amount_paid, `Payment for pending purchase ${purchase_code}`);
+          ).run(nextTransactionCode(), data.payment_method ?? null, purchaseId, data.amount_paid, `Payment for pending purchase ${purchase_code}${accountNote}`);
 
           db.prepare(
             `INSERT INTO supplier_payments (supplier_id, purchase_id, amount, is_partial, notes)
@@ -289,7 +299,7 @@ purchasesRouter.post(
             purchaseId,
             data.amount_paid,
             payment_status === "partial" ? 1 : 0,
-            `Payment recorded at time of pending purchase ${purchase_code}`
+            `Payment recorded at time of pending purchase ${purchase_code}${accountNote}`
           );
         }
       }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
+import AccountChooser, { PayoutAccountBody } from "./AccountChooser";
 import { Button, ErrorText, FormGroup, Input, Label, Modal, MoneyInput } from "./ui";
 
 const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
@@ -19,6 +20,7 @@ export default function StoreCreditRefundModal({
   const [amount, setAmount] = useState(String(Math.round(customer.store_credit_balance)));
   const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
   const [note, setNote] = useState("");
+  const [account, setAccount] = useState<PayoutAccountBody | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,10 +28,19 @@ export default function StoreCreditRefundModal({
   const valid = value > 0 && value <= customer.store_credit_balance + 0.009;
 
   async function submit() {
+    if (method === "bank_transfer" && !account) {
+      setError("Pick the account to send it to.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/customers/${customer.id}/store-credit-refund`, { amount: value, method, note: note.trim() || undefined });
+      await api.post(`/customers/${customer.id}/store-credit-refund`, {
+        amount: value,
+        method,
+        note: note.trim() || undefined,
+        ...(method === "bank_transfer" ? account : {}),
+      });
       await onDone();
       onClose();
     } catch (err) {
@@ -83,6 +94,20 @@ export default function StoreCreditRefundModal({
           ))}
         </div>
       </FormGroup>
+      {method === "bank_transfer" && (
+        <FormGroup>
+          <AccountChooser
+            owner="customer"
+            ownerId={customer.id}
+            what="refund"
+            summary={{ name: customer.name, lines: [`Refunding ${valid ? money(value) : "store credit"}`, "By bank transfer"] }}
+            onChange={(a) => {
+              setAccount(a);
+              if (a) setError((e) => (e === "Pick the account to send it to." ? null : e));
+            }}
+          />
+        </FormGroup>
+      )}
       <FormGroup>
         <Label>Note (optional)</Label>
         <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. exchanged for a cheaper item" />

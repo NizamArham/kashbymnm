@@ -9,6 +9,7 @@ import { advanceAvailable, eligibleExchangeItems, exchangeById, exchangeItems } 
 import { refundStoreCredit } from "../lib/storeCreditRefund";
 import { approveReturnRequest } from "./returns";
 import { addPickupCharge } from "./courierReconciliation";
+import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
 
 export const exchangesRouter = Router();
 
@@ -95,7 +96,15 @@ const receiveInput = z.object({
     .min(1),
   // When the replacement costs less than the old items that came back, what to do
   // with the difference: leave it as store credit (the default) or pay it out.
-  leftover: z.object({ mode: z.enum(["credit", "refund"]), method: z.enum(["cash", "bank_transfer"]).optional() }).optional(),
+  leftover: z
+    .object({
+      mode: z.enum(["credit", "refund"]),
+      method: z.enum(["cash", "bank_transfer"]).optional(),
+      // For a bank transfer: a saved account of the customer, or details used for this refund only.
+      bank_account_id: z.number().int().positive().optional(),
+      one_time_account: oneTimeAccountInput.optional(),
+    })
+    .optional(),
   note: z.string().optional(),
 });
 
@@ -140,6 +149,11 @@ exchangesRouter.put(
       seen.add(o.sale_item_id);
     }
     if (data.leftover?.mode === "refund" && !data.leftover.method) throw new ApiError(400, "Choose cash or bank transfer for the refund.");
+    // A bank transfer says where it went (checked up front, so nothing is half-done if it isn't there).
+    const leftoverAccount =
+      data.leftover?.mode === "refund" && data.leftover.method === "bank_transfer"
+        ? resolvePayoutAccount({ owner: "customer", ownerId: sale.customer_id, bank_account_id: data.leftover.bank_account_id, one_time_account: data.leftover.one_time_account })
+        : null;
 
     let leftoverCredit = 0;
     const run = db.transaction(() => {
@@ -200,6 +214,7 @@ exchangesRouter.put(
           customerId: sale.customer_id,
           amount: leftoverCredit,
           method: data.leftover.method!,
+          account: leftoverAccount,
           note: `exchange for ${sale.invoice} — replacement cost less than the old item${exchange.items.length > 1 ? "s" : ""}`,
         });
       }

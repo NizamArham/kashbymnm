@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Repeat } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { SaleExchange, SaleExchangeItem, SaleExchangeOut } from "../lib/types";
 import StepModal from "./StepModal";
+import AccountChooser, { PayoutAccountBody } from "./AccountChooser";
 import { Badge, Button, RefLink } from "./ui";
 import { useAdminApproval } from "./AdminApproval";
 import ArrivalChoice, { allGood, startGood } from "./ArrivalChoice";
@@ -197,6 +198,19 @@ export function ExchangeReceiveModal({
   // Most of the time everything comes back fine — start there.
   const [arrival, setArrival] = useState(() => startGood(waiting.map((i) => i.old_sale_item_id)));
   const [leftoverChoice, setLeftoverChoice] = useState<Leftover>("credit");
+  const [leftoverAccount, setLeftoverAccount] = useState<PayoutAccountBody | null>(null);
+  // Whose bank accounts a refund by transfer can go to: the customer of the replacement order.
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .get<{ customer_id?: number | null }>(`/sales/${exchange.new_sale_id}`)
+      .then((sale) => live && setCustomerId(sale.customer_id ?? null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [exchange.new_sale_id]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -208,6 +222,10 @@ export function ExchangeReceiveModal({
   const needsAdmin = user?.role !== "admin" && (!allGood(arrival) || (leftover > 0.009 && leftoverChoice !== "credit"));
 
   async function confirm() {
+    if (leftover > 0.009 && leftoverChoice === "refund_bank" && !leftoverAccount) {
+      setError("Pick the account to send it to.");
+      return;
+    }
     setBusy(true);
     setError(null);
     // The reasons given, as one note on the exchange.
@@ -227,7 +245,9 @@ export function ExchangeReceiveModal({
                   leftover:
                     leftoverChoice === "credit"
                       ? { mode: "credit" }
-                      : { mode: "refund", method: leftoverChoice === "refund_cash" ? "cash" : "bank_transfer" },
+                      : leftoverChoice === "refund_cash"
+                        ? { mode: "refund", method: "cash" }
+                        : { mode: "refund", method: "bank_transfer", ...leftoverAccount },
                 }
               : {}),
           },
@@ -297,6 +317,20 @@ export function ExchangeReceiveModal({
                   </button>
                 ))}
               </div>
+              {leftoverChoice === "refund_bank" && (
+                <div className="mt-3">
+                  <AccountChooser
+                    owner="customer"
+                    ownerId={customerId}
+                    what="refund"
+                    summary={{ name: customer ?? "Customer", lines: [`Refunding ${money(leftover)}`, "By bank transfer"] }}
+                    onChange={(a) => {
+                      setLeftoverAccount(a);
+                      if (a) setError((e) => (e === "Pick the account to send it to." ? null : e));
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
           {needsAdmin && <p className="mt-3 text-xs text-gray-500">A bad item, or paying the difference out, needs an admin's password — you'll be asked for it when you confirm.</p>}
