@@ -128,7 +128,7 @@ export default function DashboardPage() {
   const [lowStockProducts, setLowStockProducts] = useState<number | null>(null);
   const [approvalsWaiting, setApprovalsWaiting] = useState(0);
   // This week's recount of one product, and any recount waiting for a decision.
-  const [recount, setRecount] = useState<{ current: { status: string; product_title: string } | null; open_cases: number } | null>(null);
+  const [recount, setRecount] = useState<{ current: { status: string; product_title: string } | null; open_cases: number; looking: number } | null>(null);
   const [courierOwed, setCourierOwed] = useState<{ total: number; couriers: number } | null>(null);
   const [owingSuppliers, setOwingSuppliers] = useState<SupplierBalance[]>([]);
   const [owingCustomers, setOwingCustomers] = useState<Customer[]>([]);
@@ -212,7 +212,7 @@ export default function DashboardPage() {
         })
         .catch(() => {});
       api
-        .get<{ current: { status: string; product_title: string } | null; open_cases: number }>("/stock-recounts/summary")
+        .get<{ current: { status: string; product_title: string } | null; open_cases: number; looking: number }>("/stock-recounts/summary")
         .then((r) => {
           if (!cancelled) setRecount(r);
         })
@@ -299,9 +299,11 @@ export default function DashboardPage() {
   // The weekly recount needs you while it hasn't been counted, or while a difference is waiting for a decision.
   const recountToCount = recount?.current?.status === "open";
   const recountToDecide = (recount?.open_cases ?? 0) > 0;
+  const piecesMissing = recount?.looking ?? 0;
   const needsAttentionCount =
     (recountToCount ? 1 : 0) +
     (recountToDecide ? 1 : 0) +
+    (piecesMissing > 0 ? 1 : 0) +
     (backupProblem ? 1 : 0) +
     (approvalsWaiting > 0 ? 1 : 0) +
     (hasParcels ? 1 : 0) +
@@ -387,6 +389,18 @@ export default function DashboardPage() {
                 >
                   <span className="text-sm text-amber-700">
                     A recount found a difference — decide what happened
+                  </span>
+                  <ArrowRight size={14} className="text-gray-400" />
+                </button>
+              )}
+
+              {piecesMissing > 0 && (
+                <button
+                  onClick={() => navigate("/inventory/recount")}
+                  className="w-full flex items-center justify-between py-2.5 text-left hover:bg-gray-50 -mx-2 px-2 rounded transition"
+                >
+                  <span className="text-sm text-gray-700">
+                    Still looking for <span className="tabular-nums">{piecesMissing}</span> missing {piecesMissing === 1 ? "piece" : "pieces"} from a recount
                   </span>
                   <ArrowRight size={14} className="text-gray-400" />
                 </button>

@@ -28,6 +28,7 @@ const ACTION_META: Record<string, { label: string; icon: typeof AlertTriangle; t
   attendance_tracking: { label: "Changed who attendance is kept for", icon: UserCog, tone: "neutral" },
   stock_recount_done: { label: "Counted the weekly recount", icon: AlertTriangle, tone: "neutral" },
   stock_recount_resolved: { label: "Decided a recount difference", icon: AlertTriangle, tone: "warning" },
+  stock_recount_found: { label: "Found a missing piece", icon: AlertTriangle, tone: "neutral" },
   stock_recount_skipped: { label: "Skipped the weekly recount", icon: AlertTriangle, tone: "warning" },
   stock_recount_changed: { label: "Changed the weekly recount", icon: AlertTriangle, tone: "neutral" },
   sale_void: { label: "Voided sale", icon: XCircle, tone: "danger" },

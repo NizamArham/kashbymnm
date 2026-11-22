@@ -1,27 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { formatDate, formatDateTime } from "../lib/dates";
 import { compareSizes } from "../lib/sizeSort";
-import { Button, Card, Dropdown, ErrorText, Modal, PageHeader } from "../components/ui";
+import { Button, Card, Dropdown, EmptyState, ErrorText, Modal, PageHeader } from "../components/ui";
 import { PageLoader } from "../components/Loader";
-import { useConfirm } from "../components/Feedback";
+import { useConfirm, useToast } from "../components/Feedback";
 import { useAdminApproval } from "../components/AdminApproval";
 import ProductsViewToggle from "../components/ProductsViewToggle";
 
 interface Line {
+  id: number;
   size: string;
   color: string;
   expected: number;
   counted: number;
+  // pieces already being looked for from an earlier recount (not a new difference)
+  known_missing: number;
+  // counted − expected + known_missing: negative = short, positive = extra
   difference: number;
-  resolution: "written_off" | "noted" | null;
+  resolution: "written_off" | "noted" | "looking" | "found" | null;
   resolved_reason: string | null;
   resolved_note: string | null;
   written_off: number;
+  found: number;
+  // short pieces still being looked for
+  remaining: number;
   written_off_value?: number;
 }
-type Status = "open" | "matched" | "needs_review" | "resolved" | "skipped" | "missed";
+type Status = "open" | "matched" | "needs_review" | "looking" | "resolved" | "skipped" | "missed";
 interface Recount {
   id: number;
   week_start: string;
@@ -29,12 +36,14 @@ interface Recount {
   attempts: number;
   picked_why: string;
   skip_reason: string | null;
+  note: string | null;
   counted_at: string | null;
   resolved_at: string | null;
   product: { id: number; product_title: string; brand: string | null; category: string | null; product_type: string };
   combos: { size: string; color: string }[];
+  looking_for: { size: string; color: string; remaining: number; since: string | null }[];
   lines: Line[];
-  totals: { expected: number; counted: number; short: number; extra: number };
+  totals: { expected: number; counted: number; short: number; extra: number; looking: number; known_missing: number };
   last: { week_start: string; status: Status } | null;
   is_current: boolean;
 }
@@ -48,25 +57,51 @@ interface HistoryRow {
   short: number;
   extra: number;
   written_off: number;
+  found: number;
+  looking: number;
   skip_reason: string | null;
+}
+interface Missing {
+  line_id: number;
+  recount_id: number;
+  product_id: number;
+  product_title: string;
+  size: string;
+  color: string;
+  remaining: number;
+  found: number;
+  since: string;
 }
 
 const KEY_SEP = "\u0000";
 const keyOf = (size: string, color: string) => `${size}${KEY_SEP}${color}`;
 const labelOf = (size: string, color: string) => [color, size].filter(Boolean).join(" · ") || "—";
 const pieces = (n: number) => `${n} piece${n === 1 ? "" : "s"}`;
+const daysSince = (stamp: string) => Math.max(0, Math.floor((Date.now() - new Date(stamp.replace(" ", "T")).getTime()) / 86400000));
+const ago = (stamp: string) => {
+  const d = daysSince(stamp);
+  return d === 0 ? "today" : d === 1 ? "yesterday" : d < 14 ? `${d} days ago` : `${Math.floor(d / 7)} weeks ago`;
+};
+const errText = (err: unknown) => (err instanceof ApiRequestError ? err.message : "That didn't work — try again");
 
-// Weekly recount: one product a week, counted on the shelf for every size and colour, then compared with the system.
+// Weekly recount: one product a week, counted on the shelf for every size and colour, then compared with the system. A piece that is
+// short is usually just somewhere else in the shop — it goes on a "still looking for" list until it is found.
 export default function StockRecountPage() {
   const [current, setCurrent] = useState<Recount | null | undefined>(undefined);
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [missing, setMissing] = useState<Missing[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [cur, hist] = await Promise.all([api.get<Recount | null>("/stock-recounts/current"), api.get<HistoryRow[]>("/stock-recounts")]);
+      const [cur, hist, miss] = await Promise.all([
+        api.get<Recount | null>("/stock-recounts/current"),
+        api.get<HistoryRow[]>("/stock-recounts"),
+        api.get<Missing[]>("/stock-recounts/missing"),
+      ]);
       setCurrent(cur);
       setHistory(hist);
+      setMissing(miss);
       setError(null);
     } catch (err) {
       setCurrent((c) => (c === undefined ? null : c));
@@ -96,6 +131,7 @@ export default function StockRecountPage() {
               <p className="mt-1 text-sm text-gray-500">Nothing is in stock to recount yet.</p>
             </Card>
           )}
+          {missing.length > 0 && <LookingList items={missing} onChanged={load} />}
           <History rows={history} />
         </div>
       )}
@@ -123,7 +159,7 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
       onChanged();
       return true;
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "That didn't work — try again");
+      setError(errText(err));
       return false;
     } finally {
       setBusy(false);
@@ -158,7 +194,11 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
         <StatusChip status={recount.status} totals={recount.totals} />
       </div>
 
-      {error && <div className="mt-3"><ErrorText>{error}</ErrorText></div>}
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
 
       {recount.status === "open" && (
         <CountGrid
@@ -171,21 +211,9 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
         />
       )}
 
-      {recount.status === "matched" && (
-        <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-600">
-            <Check size={15} /> Everything matches
-          </p>
-          <p className="mt-1 text-sm text-gray-600">
-            {pieces(recount.totals.counted)} counted, the same as the system. Done for this week
-            {recount.counted_at ? ` (${formatDateTime(recount.counted_at)})` : ""}. The next one is picked on Monday.
-          </p>
-        </div>
-      )}
-
+      {recount.status === "matched" && <Matched recount={recount} />}
       {recount.status === "needs_review" && <Review recount={recount} onChange={onChange} onChanged={onChanged} />}
-
-      {recount.status === "resolved" && <Decided recount={recount} />}
+      {(recount.status === "looking" || recount.status === "resolved") && <Decided recount={recount} />}
 
       {recount.status === "skipped" && (
         <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
@@ -216,20 +244,22 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
 }
 
 function StatusChip({ status, totals }: { status: Status; totals: Recount["totals"] }) {
-  if (status === "open") return <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">To count</span>;
-  if (status === "matched") return <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-600">Matched</span>;
+  const base = "rounded-full px-2.5 py-1 text-xs font-medium";
+  if (status === "open") return <span className={`${base} bg-gray-100 text-gray-700`}>To count</span>;
+  if (status === "matched") return <span className={`${base} bg-emerald-50 text-emerald-600`}>Matched</span>;
   if (status === "needs_review")
     return (
-      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+      <span className={`${base} bg-amber-50 text-amber-700`}>
         {[totals.short ? `${totals.short} short` : "", totals.extra ? `${totals.extra} extra` : ""].filter(Boolean).join(" · ")}
       </span>
     );
-  if (status === "resolved") return <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">Settled</span>;
-  return <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-500">Skipped</span>;
+  if (status === "looking") return <span className={`${base} bg-amber-50 text-amber-700`}>Looking for {totals.looking}</span>;
+  if (status === "resolved") return <span className={`${base} bg-gray-100 text-gray-700`}>Settled</span>;
+  return <span className={`${base} bg-gray-100 text-gray-500`}>Skipped</span>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// The count: colours down, sizes across, a number in each. Blank means none on the shelf.
+// The count: a grid with a box for every colour and size. Blank means none on the shelf.
 
 function CountGrid({
   recount,
@@ -246,6 +276,7 @@ function CountGrid({
   onSkip: () => void;
 }) {
   const { confirm } = useConfirm();
+  const gridRef = useRef<HTMLDivElement>(null);
   const draftKey = `recount-draft-${recount.id}`;
   // A count that is half done survives a refresh or a sale made in between. It is read once, when the count opens (not in an effect:
   // an effect would save the empty start over it before it was read).
@@ -296,6 +327,16 @@ function CountGrid({
     setAdding(null);
   }
 
+  // Enter moves to the next box, so a whole shelf can be typed in without reaching for the mouse.
+  function nextBox(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const boxes = [...(gridRef.current?.querySelectorAll<HTMLInputElement>("input[data-box]") ?? [])];
+    const next = boxes[boxes.indexOf(e.currentTarget) + 1];
+    next?.focus();
+    next?.select();
+  }
+
   async function finish() {
     if (total === 0) {
       const ok = await confirm({
@@ -318,8 +359,13 @@ function CountGrid({
 
   return (
     <div className="mt-4">
-      <p className="mb-3 text-sm text-gray-600">Count what is on the shelf for each size and colour. Leave a box empty if there are none.</p>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      {recount.looking_for.length > 0 && (
+        <div className="mb-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          Still looking for {recount.looking_for.map((l) => `${l.remaining} × ${labelOf(l.size, l.color)}`).join(", ")} — keep an eye out while you count.
+        </div>
+      )}
+      <p className="mb-3 text-sm text-gray-600">Count the pieces you could sell today, for each size and colour. Leave a box empty if there are none.</p>
+      <div ref={gridRef} className="overflow-x-auto rounded-xl border border-gray-200">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
@@ -338,14 +384,21 @@ function CountGrid({
                 <td className="sticky left-0 whitespace-nowrap bg-white px-3 py-1.5 text-gray-900">{r || "—"}</td>
                 {colKeys.map((c) => {
                   const { size, color } = cell(r, c);
+                  const v = values[keyOf(size, color)] ?? "";
                   return (
                     <td key={c} className="px-1.5 py-1.5 text-center">
                       <input
+                        data-box
                         inputMode="numeric"
+                        placeholder="0"
                         aria-label={`${color || "No colour"} ${size || "no size"}`}
-                        value={values[keyOf(size, color)] ?? ""}
-                        onChange={(e) => setValues((v) => ({ ...v, [keyOf(size, color)]: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
-                        className="w-14 rounded-lg border border-gray-300 px-2 py-1.5 text-center tabular-nums focus:border-gray-900 focus:outline-none"
+                        value={v}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onKeyDown={nextBox}
+                        onChange={(e) => setValues((all) => ({ ...all, [keyOf(size, color)]: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
+                        className={`w-14 rounded-lg border px-2 py-1.5 text-center tabular-nums placeholder:text-gray-300 focus:border-gray-900 focus:outline-none ${
+                          v ? "border-gray-900 bg-gray-50 font-medium" : "border-gray-300"
+                        }`}
                       />
                     </td>
                   );
@@ -406,14 +459,20 @@ function CountGrid({
         )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      {/* The total and the button stay in view while scrolling a long grid. */}
+      <div className="sticky bottom-0 z-10 -mx-5 mt-4 flex items-center justify-between gap-3 border-t border-gray-100 bg-white/95 px-5 py-3 backdrop-blur">
+        <p className="text-sm text-gray-600">
+          Counted so far <span className="font-medium tabular-nums text-gray-900">{total}</span>
+        </p>
         <Button variant="primary" onClick={finish} disabled={busy}>
-          {busy ? "Checking…" : `Finish count — ${pieces(total)}`}
+          {busy ? "Checking…" : "Finish count"}
         </Button>
-        <Button onClick={onChangeProduct} disabled={busy}>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
+        <button type="button" onClick={onChangeProduct} disabled={busy} className="text-gray-500 underline hover:text-gray-800">
           Pick a different product
-        </Button>
-        <button type="button" onClick={onSkip} disabled={busy} className="px-2 text-sm text-gray-500 underline hover:text-gray-800">
+        </button>
+        <button type="button" onClick={onSkip} disabled={busy} className="text-gray-500 underline hover:text-gray-800">
           Skip this week
         </button>
       </div>
@@ -422,19 +481,45 @@ function CountGrid({
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// A difference: decide what happened to each short size/colour. Nothing changes until this is saved.
+// Everything matched
 
-const CHOICES = [
+function Matched({ recount }: { recount: Recount }) {
+  const stillLooking = recount.lines.filter((l) => l.known_missing > 0);
+  return (
+    <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-600">
+        <Check size={15} /> All matched — nothing missing
+      </p>
+      <p className="mt-1 text-sm text-gray-600">
+        {pieces(recount.totals.counted)} counted, the same as the system
+        {recount.counted_at ? ` (${formatDateTime(recount.counted_at)})` : ""}. Done for this week; the next product is picked on Monday.
+      </p>
+      {recount.note && <p className="mt-1 text-sm text-gray-600">{recount.note}.</p>}
+      {stillLooking.length > 0 && (
+        <p className="mt-1 text-sm text-amber-700">
+          Still looking for {stillLooking.map((l) => `${l.known_missing} × ${labelOf(l.size, l.color)}`).join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// A difference: what happened to each short size/colour? Most of the time the piece is just somewhere else in the shop, so
+// "I'll look for it" is already chosen. Nothing changes in the stock unless something is written off.
+
+type Choice = "looking" | "Lost" | "Stolen" | "Other";
+const CHOICES: { value: Choice; label: string }[] = [
+  { value: "looking", label: "I'll look for it" },
   { value: "Lost", label: "Lost" },
   { value: "Stolen", label: "Stolen" },
-  { value: "Other", label: "Written off — other reason" },
-  { value: "keep", label: "Leave the stock as it is" },
+  { value: "Other", label: "Other" },
 ];
 
 function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: (r: Recount) => void; onChanged: () => void }) {
   const { confirm } = useConfirm();
   const { runWithApproval } = useAdminApproval();
-  const [choice, setChoice] = useState<Record<string, string>>({});
+  const [choice, setChoice] = useState<Record<string, Choice>>({});
   const [showMatched, setShowMatched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -442,15 +527,21 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
   const differing = recount.lines.filter((l) => l.difference !== 0);
   const matched = recount.lines.filter((l) => l.difference === 0);
   const shorts = differing.filter((l) => l.difference < 0);
-  const ready = shorts.every((l) => choice[keyOf(l.size, l.color)]);
+  const extras = differing.filter((l) => l.difference > 0);
+  const pick = (l: Line): Choice => choice[keyOf(l.size, l.color)] ?? "looking";
+
+  // A short piece and an extra one that share a colour or a size usually mean one piece is on the wrong shelf.
+  const misfiled = shorts.flatMap((s) =>
+    extras.filter((e) => (e.color === s.color) !== (e.size === s.size)).map((e) => `${labelOf(s.size, s.color)} is short and ${labelOf(e.size, e.color)} has an extra`)
+  );
 
   async function save() {
-    const writes = shorts.filter((l) => !["keep", ""].includes(choice[keyOf(l.size, l.color)] ?? ""));
+    const writes = shorts.filter((l) => pick(l) !== "looking");
     if (writes.length > 0) {
       const n = writes.reduce((s, l) => s - l.difference, 0);
       const ok = await confirm({
         title: `Write off ${pieces(n)}?`,
-        message: writes.map((l) => `${-l.difference} × ${labelOf(l.size, l.color)} — ${choice[keyOf(l.size, l.color)]}`).join(" · "),
+        message: writes.map((l) => `${-l.difference} × ${labelOf(l.size, l.color)} — ${pick(l)}`).join(" · "),
         confirmLabel: "Write off",
         danger: true,
       });
@@ -460,14 +551,15 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
     setError(null);
     try {
       const lines = differing.map((l) => {
-        const c = choice[keyOf(l.size, l.color)];
-        return l.difference > 0 || c === "keep" ? { size: l.size, color: l.color, action: "noted" } : { size: l.size, color: l.color, action: "write_off", reason: c };
+        if (l.difference > 0) return { size: l.size, color: l.color, action: "noted" };
+        const c = pick(l);
+        return c === "looking" ? { size: l.size, color: l.color, action: "looking" } : { size: l.size, color: l.color, action: "write_off", reason: c };
       });
       const next = await runWithApproval((approval) => api.post<Recount>(`/stock-recounts/${recount.id}/resolve`, { lines }, { approval }));
       onChange(next);
       onChanged();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "That didn't work — try again");
+      setError(errText(err));
     } finally {
       setBusy(false);
     }
@@ -480,7 +572,7 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
       onChange(await api.post<Recount>(`/stock-recounts/${recount.id}/recount`, {}));
       onChanged();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "That didn't work — try again");
+      setError(errText(err));
     } finally {
       setBusy(false);
     }
@@ -488,84 +580,249 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
 
   return (
     <div className="mt-4">
-      <p className="mb-3 text-sm text-gray-600">
-        You counted {pieces(recount.totals.counted)}; the system has {recount.totals.expected}. Nothing changes until you decide below.
+      <p className="text-sm font-medium text-gray-900">
+        {differing.length === 1 ? "One size didn't match" : `${differing.length} sizes and colours didn't match`}
       </p>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
-              <th className="px-3 py-2 text-left font-medium">Colour · size</th>
-              <th className="px-3 py-2 text-right font-medium">System</th>
-              <th className="px-3 py-2 text-right font-medium">You counted</th>
-              <th className="px-3 py-2 text-left font-medium">What happened?</th>
-            </tr>
-          </thead>
-          <tbody>
-            {differing.map((l) => (
-              <tr key={keyOf(l.size, l.color)} className="border-b border-gray-100 last:border-0">
-                <td className="px-3 py-2 text-gray-900">{labelOf(l.size, l.color)}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-gray-600">{l.expected}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-gray-900">
-                  {l.counted} <span className={`text-xs ${l.difference < 0 ? "text-amber-700" : "text-gray-500"}`}>({l.difference > 0 ? "+" : ""}{l.difference})</span>
-                </td>
-                <td className="w-64 px-3 py-2">
-                  {l.difference < 0 ? (
-                    <Dropdown value={choice[keyOf(l.size, l.color)] ?? ""} onChange={(v) => setChoice((c) => ({ ...c, [keyOf(l.size, l.color)]: v }))} options={CHOICES} placeholder="— Choose —" />
-                  ) : (
-                    <span className="text-xs text-gray-500">Extra — not in the system. Add them through Restock.</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <p className="mb-3 mt-0.5 text-sm text-gray-600">
+        You counted {recount.totals.counted}; the system has {recount.totals.expected}. Nothing changes until you decide below.
+      </p>
+
+      {misfiled.length > 0 && (
+        <div className="mb-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          <p className="font-medium">It may just be on the wrong shelf</p>
+          <p className="mt-0.5">{misfiled.join("; ")}. Move it to the right place and press Count again.</p>
+        </div>
+      )}
+
+      <div className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+        {differing.map((l) => (
+          <div key={keyOf(l.size, l.color)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-gray-900">{labelOf(l.size, l.color)}</p>
+              <p className="text-xs text-gray-500">
+                System {l.expected - l.known_missing} · you counted {l.counted}{" "}
+                <span className={l.difference < 0 ? "text-amber-700" : "text-gray-500"}>
+                  ({l.difference > 0 ? `${l.difference} extra` : `${-l.difference} short`})
+                </span>
+              </p>
+            </div>
+            {l.difference < 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {CHOICES.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setChoice((all) => ({ ...all, [keyOf(l.size, l.color)]: c.value }))}
+                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
+                      pick(l) === c.value ? "border-black bg-black text-white" : "border-gray-300 text-gray-700 hover:border-gray-400"
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="max-w-xs text-xs text-gray-500">An extra piece — noted. To put it in the stock, add it through Restock.</p>
+            )}
+          </div>
+        ))}
       </div>
 
+      {shorts.length > 0 && (
+        <p className="mt-2 text-xs text-gray-500">
+          Most missing pieces turn up on another shelf. "I'll look for it" keeps it on your list below until you find it — nothing is taken out of the stock.
+        </p>
+      )}
+
       {matched.length > 0 && (
-        <button type="button" onClick={() => setShowMatched((v) => !v)} className="mt-2 inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800">
+        <button type="button" onClick={() => setShowMatched((v) => !v)} className="mt-3 inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800">
           {showMatched ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           {matched.length} other {matched.length === 1 ? "size and colour" : "sizes and colours"} matched
         </button>
       )}
-      {showMatched && (
-        <p className="mt-1 text-xs text-gray-500">{matched.map((l) => `${labelOf(l.size, l.color)} (${l.counted})`).join(" · ")}</p>
-      )}
+      {showMatched && <p className="mt-1 text-xs text-gray-500">{matched.map((l) => `${labelOf(l.size, l.color)} (${l.counted})`).join(" · ")}</p>}
 
-      {error && <div className="mt-3"><ErrorText>{error}</ErrorText></div>}
+      {recount.note && <p className="mt-3 text-sm text-gray-600">{recount.note}.</p>}
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={save} disabled={!ready || busy}>
-          {busy ? "Saving…" : "Save decisions"}
+        <Button variant="primary" onClick={save} disabled={busy}>
+          {busy ? "Saving…" : "Save"}
         </Button>
         <Button onClick={countAgain} disabled={busy}>
           Count again
         </Button>
-        {!ready && <span className="text-xs text-gray-500">Choose what happened to each short one first.</span>}
       </div>
     </div>
   );
 }
 
+// What was decided, once everything has been dealt with (or is on the still-looking list).
 function Decided({ recount }: { recount: Recount }) {
-  const differing = recount.lines.filter((l) => l.difference !== 0);
+  const rows = recount.lines.filter((l) => l.difference !== 0 || l.known_missing > 0);
   return (
     <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
-      <p className="text-sm font-medium text-gray-900">Settled{recount.resolved_at ? ` · ${formatDateTime(recount.resolved_at)}` : ""}</p>
+      <p className="text-sm font-medium text-gray-900">
+        {recount.status === "looking" ? "Decided — still looking for some" : "Settled"}
+        {recount.resolved_at ? ` · ${formatDateTime(recount.resolved_at)}` : ""}
+      </p>
       <ul className="mt-1.5 space-y-0.5 text-sm text-gray-600">
-        {differing.map((l) => (
+        {rows.map((l) => (
           <li key={keyOf(l.size, l.color)}>
             {labelOf(l.size, l.color)} — {decision(l)}
           </li>
         ))}
       </ul>
+      {recount.note && <p className="mt-1.5 text-sm text-gray-600">{recount.note}.</p>}
+      {recount.status === "looking" && <p className="mt-2 text-xs text-gray-500">When you spot a missing piece, mark it found in the list below.</p>}
     </div>
   );
 }
 
 function decision(l: Line): string {
-  if (l.resolution === "written_off") return `${pieces(l.written_off)} written off as ${l.resolved_reason}`;
-  if (l.resolution === "noted") return l.difference > 0 ? `${l.difference} extra noted` : `${-l.difference} short noted, stock left as it is`;
-  return `${l.difference > 0 ? `${l.difference} extra` : `${-l.difference} short`}, not decided yet`;
+  if (l.difference > 0) return l.resolution === "noted" ? `${l.difference} extra, noted` : `${l.difference} extra, not decided yet`;
+  if (l.difference === 0) return l.known_missing > 0 ? `still looking for ${l.known_missing}` : "matched";
+  const parts: string[] = [];
+  if (l.found > 0) parts.push(`${l.found} found`);
+  if (l.written_off > 0) parts.push(`${l.written_off} written off${l.resolved_reason ? ` as ${l.resolved_reason}` : ""}`);
+  if (l.remaining > 0) parts.push(`still looking for ${l.remaining}`);
+  if (parts.length === 0) parts.push(`${-l.difference} short, not decided yet`);
+  return parts.join(", ");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The pieces still being looked for
+
+function LookingList({ items, onChanged }: { items: Missing[]; onChanged: () => void }) {
+  const [acting, setActing] = useState<{ item: Missing; mode: "found" | "writeoff" } | null>(null);
+  const total = items.reduce((s, i) => s + i.remaining, 0);
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-gray-900">Still looking for</h2>
+        <span className="text-xs font-medium text-amber-700">{pieces(total)}</span>
+      </div>
+      <p className="mb-2 mt-0.5 text-xs text-gray-500">Missing in a recount. They are still counted in your stock — mark each one found when you spot it.</p>
+      <div className="divide-y divide-gray-100">
+        {items.map((i) => (
+          <div key={i.line_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-gray-900">{i.product_title}</p>
+              <p className="text-xs text-gray-500">
+                {labelOf(i.size, i.color)} · {pieces(i.remaining)} · missing since {formatDate(i.since)} ({ago(i.since)})
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={() => setActing({ item: i, mode: "found" })}>
+                Found it
+              </Button>
+              <Button onClick={() => setActing({ item: i, mode: "writeoff" })}>Give up…</Button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {acting && (
+        <LookingModal
+          item={acting.item}
+          mode={acting.mode}
+          onClose={() => setActing(null)}
+          onDone={() => {
+            setActing(null);
+            onChanged();
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function LookingModal({ item, mode, onClose, onDone }: { item: Missing; mode: "found" | "writeoff"; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const { runWithApproval } = useAdminApproval();
+  const [qty, setQty] = useState(String(item.remaining));
+  const [reason, setReason] = useState<"Lost" | "Stolen" | "Other">("Lost");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = Math.min(item.remaining, Math.max(1, parseInt(qty, 10) || 1));
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (mode === "found") {
+        await api.post(`/stock-recounts/lines/${item.line_id}/found`, { quantity: n });
+        toast.success(n === 1 ? "Found — it's off your list." : `Found ${n} — off your list.`);
+      } else {
+        await runWithApproval((approval) => api.post(`/stock-recounts/lines/${item.line_id}/write-off`, { reason, quantity: n }, { approval }));
+        toast.success(`${pieces(n)} written off as ${reason}.`);
+      }
+      onDone();
+    } catch (err) {
+      setError(errText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      size="sm"
+      title={mode === "found" ? "Found it" : "Give up looking"}
+      subtitle={`${item.product_title} · ${labelOf(item.size, item.color)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant={mode === "found" ? "primary" : "danger"} onClick={go} disabled={busy}>
+            {busy ? "Saving…" : mode === "found" ? "It's back" : `Write off ${pieces(n)}`}
+          </Button>
+        </>
+      }
+    >
+      {item.remaining > 1 && (
+        <div className="mb-4">
+          <p className="mb-1.5 text-sm text-gray-700">{mode === "found" ? "How many did you find?" : "How many are you giving up on?"}</p>
+          <input
+            inputMode="numeric"
+            aria-label="How many"
+            value={qty}
+            onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-center tabular-nums focus:border-gray-900 focus:outline-none"
+          />
+          <span className="ml-2 text-xs text-gray-500">of {item.remaining}</span>
+        </div>
+      )}
+      {mode === "found" ? (
+        <p className="text-sm text-gray-600">Nothing changes in the stock — it was never taken out. It just comes off the list.</p>
+      ) : (
+        <>
+          <p className="mb-1.5 text-sm text-gray-700">What happened to it?</p>
+          <div className="flex gap-1.5">
+            {(["Lost", "Stolen", "Other"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setReason(r)}
+                className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${reason === r ? "border-black bg-black text-white" : "border-gray-300 text-gray-700 hover:border-gray-400"}`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-gray-500">The piece leaves your stock (the oldest of that size and colour) and the reason goes in the history.</p>
+        </>
+      )}
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
+    </Modal>
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -615,12 +872,16 @@ function History({ rows }: { rows: HistoryRow[] }) {
     <Card>
       <h2 className="mb-3 text-sm font-semibold text-gray-900">Past recounts</h2>
       {rows.length === 0 ? (
-        <p className="text-sm text-gray-500">Nothing yet. Each week's recount will be listed here.</p>
+        <EmptyState bare icon={ClipboardCheck} title="Nothing yet" subtitle="Each week's recount will be listed here." />
       ) : (
         <div className="divide-y divide-gray-100">
           {rows.map((r) => (
             <div key={r.id}>
-              <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-gray-50 -mx-2 px-2 rounded transition">
+              <button
+                type="button"
+                onClick={() => setOpen(open === r.id ? null : r.id)}
+                className="-mx-2 flex w-full items-center gap-3 rounded px-2 py-2.5 text-left transition hover:bg-gray-50"
+              >
                 <span className="w-16 shrink-0 text-xs text-gray-500">{formatDate(r.week_start)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{r.product_title}</span>
                 <span className="shrink-0 text-xs">{historyResult(r)}</span>
@@ -641,11 +902,12 @@ function History({ rows }: { rows: HistoryRow[] }) {
                       <p className="mb-1">
                         Counted {detail.counted_at ? formatDateTime(detail.counted_at) : ""} · {pieces(detail.totals.counted)} counted, {detail.totals.expected} in the system
                       </p>
+                      {detail.note && <p className="mb-1">{detail.note}.</p>}
                       <ul className="space-y-0.5">
                         {detail.lines.map((l) => (
                           <li key={keyOf(l.size, l.color)}>
                             {labelOf(l.size, l.color)}: {l.counted} counted of {l.expected}
-                            {l.difference !== 0 ? ` — ${decision(l)}` : ""}
+                            {l.difference !== 0 || l.known_missing > 0 ? ` — ${decision(l)}` : ""}
                           </li>
                         ))}
                       </ul>
@@ -662,16 +924,14 @@ function History({ rows }: { rows: HistoryRow[] }) {
 }
 
 function historyResult(r: HistoryRow) {
+  const diff = [r.short ? `${r.short} short` : "", r.extra ? `${r.extra} extra` : ""].filter(Boolean).join(" · ");
   if (r.status === "matched") return <span className="text-emerald-600">Matched · {r.counted}</span>;
-  if (r.status === "needs_review")
-    return <span className="text-amber-700">{[r.short ? `${r.short} short` : "", r.extra ? `${r.extra} extra` : ""].filter(Boolean).join(" · ")} — to decide</span>;
-  if (r.status === "resolved")
-    return (
-      <span className="text-gray-600">
-        {[r.short ? `${r.short} short` : "", r.extra ? `${r.extra} extra` : ""].filter(Boolean).join(" · ")}
-        {r.written_off > 0 ? ` · ${r.written_off} written off` : " · noted"}
-      </span>
-    );
+  if (r.status === "needs_review") return <span className="text-amber-700">{diff} — to decide</span>;
+  if (r.status === "looking") return <span className="text-amber-700">{diff} · looking for {r.looking}</span>;
+  if (r.status === "resolved") {
+    const outcome = [r.found ? `${r.found} found` : "", r.written_off ? `${r.written_off} written off` : ""].filter(Boolean).join(" · ");
+    return <span className="text-gray-600">{[diff, outcome || "noted"].filter(Boolean).join(" · ")}</span>;
+  }
   if (r.status === "skipped") return <span className="text-gray-500">Skipped</span>;
   if (r.status === "missed") return <span className="text-gray-500">Not done</span>;
   return <span className="text-gray-500">To count</span>;

@@ -81,6 +81,7 @@ export type AuditAction =
   | "attendance_tracking"
   | "stock_recount_done"
   | "stock_recount_resolved"
+  | "stock_recount_found"
   | "stock_recount_skipped"
   | "stock_recount_changed";
 
