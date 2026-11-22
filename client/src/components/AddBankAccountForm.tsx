@@ -37,7 +37,7 @@ export default function AddBankAccountForm({
   saveLabel = "Save & use",
   variant = "inline",
   onDraftChange,
-  useOnceLabel = "Use for this payment only",
+  useOnceLabel = "One-time payment",
 }: {
   endpoint: string;
   // The first account a person has becomes their default.

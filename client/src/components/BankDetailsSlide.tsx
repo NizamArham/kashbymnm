@@ -33,7 +33,7 @@ export default function BankDetailsSlide({
           endpoint={endpoint}
           makeDefault={makeDefault}
           saveLabel={`Save to ${who}`}
-          useOnceLabel={`Use for this ${what} only`}
+          useOnceLabel={`One-time ${what}`}
           onDraftChange={setDraft}
           onUseOnce={onUseOnce}
           onSaved={onSaved}
@@ -63,7 +63,7 @@ export default function BankDetailsSlide({
             <span className="font-medium text-gray-700">Save to {who}</span> — kept for next time.
           </p>
           <p>
-            <span className="font-medium text-gray-700">Use for this {what} only</span> — noted on this {what}, not saved.
+            <span className="font-medium text-gray-700">One-time {what}</span> — not saved.
           </p>
         </div>
       </div>

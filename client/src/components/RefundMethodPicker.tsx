@@ -129,7 +129,7 @@ export default function RefundMethodPicker({
                 <input type="radio" name={name} checked={accountId === "once"} onChange={() => onAccount("once")} className="mt-0.5" />
                 <span className="flex-1">
                   <span className="font-medium text-gray-900">
-                    {oneTime.bank_name} <span className="text-xs font-normal text-amber-700">(this refund only)</span>
+                    {oneTime.bank_name} <span className="text-xs font-normal text-amber-700">(one-time)</span>
                   </span>
                   <span className="block text-xs text-gray-500">
                     {oneTime.account_name ? `${oneTime.account_name} — ` : ""}

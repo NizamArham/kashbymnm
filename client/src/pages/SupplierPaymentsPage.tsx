@@ -786,7 +786,7 @@ export default function SupplierPaymentsPage() {
                                   />
                                   <div className="flex-1">
                                     <p className="font-medium text-gray-900">
-                                      {oneTimeAccount.bank_name} <span className="text-xs text-amber-700 font-normal">(this payment only)</span>
+                                      {oneTimeAccount.bank_name} <span className="text-xs text-amber-700 font-normal">(one-time)</span>
                                     </p>
                                     <p className="text-xs text-gray-500">
                                       {oneTimeAccount.account_name ? `${oneTimeAccount.account_name} — ` : ""}
