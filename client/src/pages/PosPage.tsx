@@ -54,7 +54,7 @@ import { findCustomers, CASHIER_SEARCH_MIN_CHARS } from "../lib/customerSearch";
 import PhoneInput from "../components/PhoneInput";
 import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill } from "../lib/receipts";
 import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsModal";
-import { useConfirm } from "../components/Feedback";
+import { useConfirm, useToast } from "../components/Feedback";
 
 // A cart line represents one or more physical units that share the same
 // product + color + size — merged into one row with a quantity, rather
@@ -104,7 +104,11 @@ function PosTick({
   );
 }
 
+// A customer needs this many loyalty points before any can be redeemed for store credit (1 point = Rs. 1) — the same rule the server enforces.
+const REDEEM_MIN_POINTS = 500;
+
 export default function PosPage() {
+  const toast = useToast();
   const { confirm: confirmDialog } = useConfirm();
   const { notice } = useConfirm();
   const { user } = useAuth();
@@ -243,6 +247,12 @@ export default function PosPage() {
   // the selected customer has a balance, applied against this sale's
   // total if the person chooses to use it.
   const [useStoreCredit, setUseStoreCredit] = useState(false);
+  // Turning the customer's loyalty points into store credit from the till: how many, and whether it goes on this sale straight away.
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemPoints, setRedeemPoints] = useState("");
+  const [redeemUseNow, setRedeemUseNow] = useState(true);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   // Cash tendered by the customer, so change due can be shown before the
   // sale is finalized — only meaningful when paymentMethod is "cash".
@@ -364,6 +374,13 @@ export default function PosPage() {
   const availableStoreCredit = selectedCustomer?.store_credit_balance ?? 0;
   const storeCreditApplied = useStoreCredit ? Math.min(availableStoreCredit, total) : 0;
   const remainingAfterCredit = Math.max(0, total - storeCreditApplied);
+  // Redeeming: what they can do, what would cover this sale, and what the typed amount would leave them with.
+  const customerPoints = selectedCustomer?.loyalty_points ?? 0;
+  const canRedeem = !!selectedCustomer && customerPoints >= REDEEM_MIN_POINTS;
+  const pointsForThisSale = Math.max(0, Math.ceil(total - availableStoreCredit));
+  const redeemCount = Math.max(0, parseInt(redeemPoints, 10) || 0);
+  const redeemOverLimit = redeemCount > customerPoints;
+  const creditAfterRedeem = availableStoreCredit + redeemCount;
   const paidAmount = parseFloat(amountPaid) || 0;
   const changeDue = paymentMethod === "cash" && paidAmount > remainingAfterCredit ? paidAmount - remainingAfterCredit : 0;
   const cashPresets = [500, 1000, 2000, 5000, 10000, 20000];
@@ -986,6 +1003,41 @@ export default function PosPage() {
     setUseStoreCredit(false);
   }
 
+  // Start with just enough to cover this sale (or all their points when nothing is in the cart); the amount can be changed freely.
+  function openRedeem() {
+    if (!selectedCustomer) return;
+    const enough = pointsForThisSale > 0 ? Math.min(pointsForThisSale, customerPoints) : customerPoints;
+    setRedeemPoints(String(enough));
+    setRedeemUseNow(total > 0);
+    setRedeemError(null);
+    setRedeemOpen(true);
+  }
+
+  async function handleRedeem() {
+    if (!selectedCustomer) return;
+    setRedeemError(null);
+    if (redeemCount <= 0) {
+      setRedeemError("Enter how many points to redeem");
+      return;
+    }
+    if (redeemOverLimit) {
+      setRedeemError(`Only ${customerPoints.toLocaleString()} points are available`);
+      return;
+    }
+    setRedeeming(true);
+    try {
+      const res = await api.post<{ customer: Customer; credit_granted: number }>(`/customers/${selectedCustomer.id}/redeem-loyalty-points`, { points: redeemCount });
+      setSelectedCustomer({ ...selectedCustomer, ...res.customer });
+      if (redeemUseNow && total > 0) setUseStoreCredit(true);
+      setRedeemOpen(false);
+      toast.success(`Redeemed ${redeemCount.toLocaleString()} points — Rs. ${res.credit_granted.toLocaleString()} store credit${redeemUseNow && total > 0 ? ", ready to use on this sale" : ""}`);
+    } catch (err) {
+      setRedeemError(err instanceof ApiRequestError ? err.message : "Couldn't redeem the points");
+    } finally {
+      setRedeeming(false);
+    }
+  }
+
   function openAddCustomer() {
     setShowAddCustomer(true);
     const trimmedQuery = customerQuery.trim();
@@ -1522,9 +1574,16 @@ export default function PosPage() {
                       </span>
                     </div>
                     {selectedCustomer && (
-                      <button onClick={removeCustomer} className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1">
-                        <X size={12} /> Remove
-                      </button>
+                      <div className="flex items-center gap-3">
+                        {canRedeem && (
+                          <button type="button" onClick={openRedeem} title="Turn loyalty points into store credit" className="text-xs font-medium text-amber-700 hover:text-amber-900 flex items-center gap-1">
+                            <Star size={12} /> Redeem
+                          </button>
+                        )}
+                        <button onClick={removeCustomer} className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1">
+                          <X size={12} /> Remove
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1601,7 +1660,12 @@ export default function PosPage() {
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0 ml-2">
                         <Star size={12} className="text-amber-400" />
-                        <span className="text-sm font-semibold text-amber-700">{selectedCustomer.loyalty_points}</span>
+                        <span
+                          className="text-sm font-semibold text-amber-700"
+                          title={canRedeem ? "Loyalty points" : `Loyalty points — ${(REDEEM_MIN_POINTS - customerPoints).toLocaleString()} more before they can be redeemed`}
+                        >
+                          {selectedCustomer.loyalty_points}
+                        </span>
                         {selectedCustomer.phone && (
                           <a
                             href={whatsappMessageLink(selectedCustomer.phone, loyaltyPointsMessage(selectedCustomer.name, selectedCustomer.loyalty_points))}
@@ -2848,6 +2912,78 @@ export default function PosPage() {
 
               {checkoutError && <ErrorText>{checkoutError}</ErrorText>}
             </div>
+        </Modal>
+      )}
+
+      {redeemOpen && selectedCustomer && (
+        <Modal
+          size="sm"
+          onClose={() => setRedeemOpen(false)}
+          title={`Redeem points — ${selectedCustomer.name}`}
+          subtitle="1 point = Rs. 1 of store credit."
+          footer={
+            <>
+              <Button onClick={() => setRedeemOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={handleRedeem} disabled={redeeming || redeemCount <= 0 || redeemOverLimit}>
+                {redeeming ? "Redeeming..." : redeemCount > 0 && !redeemOverLimit ? `Redeem ${redeemCount.toLocaleString()} points` : "Redeem"}
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-xs text-gray-500">{customerPoints.toLocaleString()} points available.</p>
+          <FormGroup>
+            <Label>Points to redeem</Label>
+            <Input type="number" min={1} max={customerPoints} value={redeemPoints} onChange={(e) => setRedeemPoints(e.target.value)} />
+          </FormGroup>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {pointsForThisSale > 0 && pointsForThisSale < customerPoints && (
+              <button
+                type="button"
+                onClick={() => setRedeemPoints(String(pointsForThisSale))}
+                className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
+                title="Just enough to cover what this sale still needs"
+              >
+                Just this sale · {pointsForThisSale.toLocaleString()}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setRedeemPoints(String(customerPoints))}
+              className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-200"
+            >
+              All · {customerPoints.toLocaleString()}
+            </button>
+          </div>
+          {redeemOverLimit ? (
+            <p className="mb-3 text-xs text-red-600">Only {customerPoints.toLocaleString()} points are available.</p>
+          ) : (
+            redeemCount > 0 && (
+              <div className="mb-3 space-y-1 rounded-lg bg-gray-50 px-3 py-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Points left</span>
+                  <span className="font-medium tabular-nums">{(customerPoints - redeemCount).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Store credit after</span>
+                  <span className="font-medium tabular-nums">Rs. {creditAfterRedeem.toLocaleString()}</span>
+                </div>
+                {redeemUseNow && total > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Comes off this sale</span>
+                    <span className="font-medium tabular-nums">Rs. {Math.min(creditAfterRedeem, total).toLocaleString()}</span>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+          {total > 0 && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-800">
+              <input type="checkbox" checked={redeemUseNow} onChange={(e) => setRedeemUseNow(e.target.checked)} className="rounded" />
+              Use it on this sale now
+            </label>
+          )}
+          <p className="mt-3 text-xs text-gray-500">This happens straight away — the credit stays on their account even if this sale isn't finished.</p>
+          {redeemError && <ErrorText>{redeemError}</ErrorText>}
         </Modal>
       )}
 
