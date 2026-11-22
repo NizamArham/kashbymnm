@@ -14,6 +14,7 @@ import {
   lineDifference,
   lineRemaining,
   lookingFor,
+  lookingForCombo,
   markFound,
   recountCandidates,
   RecountRow,
@@ -79,9 +80,18 @@ function detail(row: RecountRow, isAdmin: boolean) {
       ? db.prepare(`SELECT COALESCE(size, '') AS size, COALESCE(color, '') AS color FROM inventory WHERE product_id = ? GROUP BY 1, 2`).all(row.product_id)
       : [];
   // Pieces of this product already on the "still looking" list, to keep in mind while counting.
+  const available = row.status === "open" ? expectedByCombo(row.product_id) : new Map<string, number>();
   const looking_for =
     row.status === "open"
-      ? lookingFor(row.product_id, row.id).map((x) => ({ size: x.line.size, color: x.line.color, remaining: lineRemaining(x.line), since: x.counted_at }))
+      ? lookingFor(row.product_id, row.id)
+          .map((x) => ({
+            size: x.line.size,
+            color: x.line.color,
+            // a piece the system has since sold or taken out is not something to look for any more
+            remaining: Math.min(lineRemaining(x.line), available.get(comboKey(x.line.size, x.line.color)) ?? 0),
+            since: x.counted_at,
+          }))
+          .filter((x) => x.remaining > 0)
       : [];
   const last = db
     .prepare(`SELECT week_start, status FROM stock_recounts WHERE product_id = ? AND id <> ? AND status IN ${COUNTED} ORDER BY week_start DESC LIMIT 1`)
@@ -142,6 +152,10 @@ stockRecountsRouter.get(
          ORDER BY r.week_start, l.id`
       )
       .all() as (LineRow & { week_start: string; counted_at: string | null; product_id: number; product_title: string })[];
+    const availableOf = (productId: number, size: string, color: string) =>
+      (db
+        .prepare(`SELECT COUNT(*) AS n FROM inventory WHERE product_id = ? AND COALESCE(size, '') = ? AND COALESCE(color, '') = ? AND status = 'available'`)
+        .get(productId, size, color) as { n: number }).n;
     res.json(
       rows
         .map((l) => ({
@@ -154,6 +168,8 @@ stockRecountsRouter.get(
           remaining: lineRemaining(l),
           found: l.found,
           since: l.counted_at ?? l.week_start,
+          // how many of that size/colour the system has now: fewer than "remaining" means the rest was sold or taken out since
+          available: availableOf(l.product_id, l.size, l.color),
         }))
         .filter((l) => l.remaining > 0)
     );
@@ -272,12 +288,8 @@ stockRecountsRouter.post(
 
     const expected = expectedByCombo(row.product_id);
     const sold = soldSince(row.product_id, row.count_started_at);
-    const missing = new Map<string, ReturnType<typeof lookingFor>>();
-    for (const m of lookingFor(row.product_id, row.id)) {
-      const k = comboKey(m.line.size, m.line.color);
-      missing.set(k, [...(missing.get(k) ?? []), m]);
-    }
-    const keys = new Set<string>([...expected.keys(), ...counted.keys(), ...missing.keys()]);
+    const missingKeys = lookingFor(row.product_id, row.id).map((m) => comboKey(m.line.size, m.line.color));
+    const keys = new Set<string>([...expected.keys(), ...counted.keys(), ...missingKeys]);
 
     let totalExpected = 0;
     let totalCounted = 0;
@@ -287,14 +299,26 @@ stockRecountsRouter.post(
     let forgivenTotal = 0;
     const forgivenInvoices = new Set<string>();
     const foundLabels: string[] = [];
+    let droppedTotal = 0;
     const tx = db.transaction(() => {
       const insert = db.prepare(`INSERT INTO stock_recount_lines (recount_id, size, color, expected, counted, known_missing) VALUES (?, ?, ?, ?, ?, ?)`);
       for (const key of keys) {
         const [size, color] = key.split("\u0000");
         const e = expected.get(key) ?? 0;
         const c = counted.get(key)?.n ?? 0;
-        const entries = missing.get(key) ?? [];
-        const k0 = entries.reduce((s, m) => s + lineRemaining(m.line), 0);
+        let entries = lookingForCombo(row.product_id, size, color, row.id);
+        let k0 = entries.reduce((s, m) => s + lineRemaining(m.line), 0);
+        // pieces on the list that the system no longer has (sold or taken out since) are not there to look for any more
+        if (k0 > e) {
+          let drop = k0 - e;
+          for (const m of entries) {
+            if (drop <= 0) break;
+            drop -= markFound(m.line, drop, "Not in the system any more when it was recounted (sold or taken out since)");
+          }
+          droppedTotal += k0 - e;
+          entries = lookingForCombo(row.product_id, size, color, row.id);
+          k0 = entries.reduce((s, m) => s + lineRemaining(m.line), 0);
+        }
         let surplus = c - (e - k0); // beyond what the system has once the pieces being looked for are set aside
 
         // more turned up than the system lacks: the missing pieces are back
@@ -337,6 +361,7 @@ stockRecountsRouter.post(
       const notes = [
         forgivenTotal > 0 ? `${forgivenTotal} piece${forgivenTotal === 1 ? "" : "s"} sold while you were counting (${[...forgivenInvoices].join(", ")}) — counted as there` : "",
         foundLabels.length > 0 ? `Found what you were looking for: ${foundLabels.join(", ")}` : "",
+        droppedTotal > 0 ? `${droppedTotal} missing piece${droppedTotal === 1 ? "" : "s"} you were looking for ${droppedTotal === 1 ? "was" : "were"} sold or taken out since, so ${droppedTotal === 1 ? "it comes" : "they come"} off your list` : "",
       ].filter(Boolean);
       db.prepare(
         `UPDATE stock_recounts SET status = ?, counted_by = ?, counted_at = datetime('now', '+330 minutes'), note = ? WHERE id = ?`
@@ -362,6 +387,7 @@ stockRecountsRouter.post(
 // clears the count, as long as nothing in it has been decided yet.
 stockRecountsRouter.post(
   "/:id/recount",
+  requireAdminOrApproval("Counting a stock recount again"),
   asyncHandler(async (req, res) => {
     const row = getRow(req.params.id);
     requireThisWeek(row);
@@ -484,6 +510,7 @@ const qtyInput = z.object({ quantity: z.number().int().positive().max(100000).op
 // never lost it. `quantity` when only some of them were found.
 stockRecountsRouter.post(
   "/lines/:lineId/found",
+  requireAdminOrApproval("Marking a missing piece as found"),
   asyncHandler(async (req, res) => {
     const data = qtyInput.parse(req.body ?? {});
     const line = getLine(req.params.lineId);
@@ -532,11 +559,57 @@ stockRecountsRouter.post(
   })
 );
 
+// POST /api/stock-recounts/lines/:lineId/put-back — a piece that was written off turned up after all: it goes back into the stock (the
+// same pieces the recount took out), and the line says it was found. An admin's decision.
+stockRecountsRouter.post(
+  "/lines/:lineId/put-back",
+  requireAdminOrApproval("Putting a written-off piece back in stock"),
+  asyncHandler(async (req, res) => {
+    const data = qtyInput.parse(req.body ?? {});
+    const line = db
+      .prepare(`SELECT l.*, r.product_id, r.week_start FROM stock_recount_lines l JOIN stock_recounts r ON r.id = l.recount_id WHERE l.id = ?`)
+      .get(Number(req.params.lineId)) as (LineRow & { product_id: number; week_start: string }) | undefined;
+    if (!line) throw new ApiError(404, "That line isn't part of a recount.");
+    if (line.written_off <= 0) throw new ApiError(409, "Nothing was written off on that line.");
+    const qty = Math.min(data.quantity ?? line.written_off, line.written_off);
+    const units = db
+      .prepare(
+        `SELECT id, sku, COALESCE(cost_price, (SELECT cost_price FROM products WHERE id = inventory.product_id), 0) AS cost
+         FROM inventory
+         WHERE product_id = ? AND COALESCE(size, '') = ? AND COALESCE(color, '') = ? AND status IN ('lost', 'stolen', 'removed') AND removal_note LIKE ?
+         ORDER BY id DESC LIMIT ?`
+      )
+      .all(line.product_id, line.size, line.color, `Weekly recount ${line.week_start}%`, qty) as { id: number; sku: string; cost: number }[];
+    if (units.length < qty) throw new ApiError(409, "Those pieces can't be found any more to put back.");
+    db.transaction(() => {
+      const back = db.prepare(`UPDATE inventory SET status = 'available', removal_reason = NULL, removal_note = NULL WHERE id = ?`);
+      for (const u of units) back.run(u.id);
+      const value = units.reduce((s, u) => s + u.cost, 0);
+      db.prepare(
+        `UPDATE stock_recount_lines SET written_off = written_off - ?, written_off_value = MAX(0, written_off_value - ?), found = found + ?,
+           found_at = datetime('now', '+330 minutes'),
+           resolution = CASE WHEN written_off - ? = 0 AND resolution = 'written_off' THEN 'found' ELSE resolution END
+         WHERE id = ?`
+      ).run(qty, value, qty, qty, line.id);
+      settleRecount(line.recount_id);
+    })();
+    logAudit(
+      req.user!,
+      "inventory_restore",
+      "stock_recount",
+      line.recount_id,
+      `Put back ${qty} × ${labelOf(line.size, line.color)} of ${productTitle(line.product_id)} into stock — it turned up after being written off in the recount of ${line.week_start} (${units.map((u) => u.sku).join(", ")})`
+    );
+    res.json({ ok: true });
+  })
+);
+
 const skipInput = z.object({ reason: z.string().trim().min(1, "Say why you're skipping this week.").max(200) });
 
 // POST /api/stock-recounts/:id/skip — not this week. It stays in the history, with the reason.
 stockRecountsRouter.post(
   "/:id/skip",
+  requireAdminOrApproval("Skipping the weekly recount"),
   asyncHandler(async (req, res) => {
     const data = skipInput.parse(req.body);
     const row = getRow(req.params.id);
@@ -551,6 +624,7 @@ stockRecountsRouter.post(
 // POST /api/stock-recounts/:id/reopen — a skipped week, after all.
 stockRecountsRouter.post(
   "/:id/reopen",
+  requireAdminOrApproval("Reopening a skipped recount"),
   asyncHandler(async (req, res) => {
     const row = getRow(req.params.id);
     requireThisWeek(row);
@@ -567,6 +641,7 @@ const changeInput = z.object({ product_id: z.number().int().positive().optional(
 // before anything has been counted.
 stockRecountsRouter.post(
   "/:id/change-product",
+  requireAdminOrApproval("Changing which product is recounted"),
   asyncHandler(async (req, res) => {
     const data = changeInput.parse(req.body ?? {});
     const row = getRow(req.params.id);

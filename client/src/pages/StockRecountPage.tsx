@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCheck } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api, ApiRequestError } from "../lib/api";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { downloadTabularReport, todayLongDate } from "../lib/reportPdf";
 import { compareSizes } from "../lib/sizeSort";
 import { Button, Card, Dropdown, EmptyState, ErrorText, Modal, PageHeader } from "../components/ui";
 import { PageLoader } from "../components/Loader";
@@ -71,6 +73,8 @@ interface Missing {
   remaining: number;
   found: number;
   since: string;
+  // how many of that size/colour the system has now (fewer than `remaining` = the rest was sold or taken out since)
+  available: number;
 }
 
 const KEY_SEP = "\u0000";
@@ -132,7 +136,7 @@ export default function StockRecountPage() {
             </Card>
           )}
           {missing.length > 0 && <LookingList items={missing} onChanged={load} />}
-          <History rows={history} />
+          <History rows={history} onChanged={load} />
         </div>
       )}
     </div>
@@ -144,6 +148,7 @@ export default function StockRecountPage() {
 
 function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange: (r: Recount) => void; onChanged: () => void }) {
   const { askReason } = useConfirm();
+  const { runWithApproval } = useAdminApproval();
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,7 +159,11 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
     setBusy(true);
     setError(null);
     try {
-      const next = await api.post<Recount>(`/stock-recounts/${recount.id}/${path}`, body ?? {});
+      // Counting is open to anyone; skipping, swapping the product and the like need an admin (or an admin's password).
+      const next =
+        path === "count"
+          ? await api.post<Recount>(`/stock-recounts/${recount.id}/${path}`, body ?? {})
+          : await runWithApproval((approval) => api.post<Recount>(`/stock-recounts/${recount.id}/${path}`, body ?? {}, { approval }));
       onChange(next);
       onChanged();
       return true;
@@ -213,7 +222,7 @@ function ThisWeek({ recount, onChange, onChanged }: { recount: Recount; onChange
 
       {recount.status === "matched" && <Matched recount={recount} />}
       {recount.status === "needs_review" && <Review recount={recount} onChange={onChange} onChanged={onChanged} />}
-      {(recount.status === "looking" || recount.status === "resolved") && <Decided recount={recount} />}
+      {(recount.status === "looking" || recount.status === "resolved") && <Decided recount={recount} onChanged={onChanged} />}
 
       {recount.status === "skipped" && (
         <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
@@ -335,6 +344,29 @@ function CountGrid({
     const next = boxes[boxes.indexOf(e.currentTarget) + 1];
     next?.focus();
     next?.select();
+  }
+
+  // A blank sheet of the same grid, to count on paper in the stockroom and type in afterwards.
+  function printSheet() {
+    downloadTabularReport({
+      headerLabel: "M&M Clothing — Stock count sheet",
+      headerFields: [
+        { label: "Report", value: "Weekly recount" },
+        { label: "Product", value: recount.product.product_title },
+        { label: "Week of", value: formatDate(recount.week_start) },
+        { label: "Generated", value: todayLongDate() },
+      ],
+      rangeLabel: `Week of ${formatDate(recount.week_start)}`,
+      columns: [
+        { label: sizesDown ? "Size" : "Colour", width: 100 },
+        // wide enough for the longest colour name, so headers aren't cut off
+        ...colKeys.map((c) => ({ label: c || "—", width: Math.min(96, Math.max(44, Math.round((c || "—").length * 5.8 + 14))), align: "center" as const })),
+        { label: "Total", width: 50, align: "right" as const },
+      ],
+      rows: rowKeys.map((r) => ({ cells: [r || "—", ...colKeys.map(() => ""), ""] })),
+      filename: `count-sheet-${recount.product.product_title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${recount.week_start}`,
+      orientation: "auto",
+    });
   }
 
   async function finish() {
@@ -469,6 +501,9 @@ function CountGrid({
         </Button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
+        <button type="button" onClick={printSheet} className="text-gray-500 underline hover:text-gray-800">
+          Print a count sheet
+        </button>
         <button type="button" onClick={onChangeProduct} disabled={busy} className="text-gray-500 underline hover:text-gray-800">
           Pick a different product
         </button>
@@ -569,7 +604,7 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
     setBusy(true);
     setError(null);
     try {
-      onChange(await api.post<Recount>(`/stock-recounts/${recount.id}/recount`, {}));
+      onChange(await runWithApproval((approval) => api.post<Recount>(`/stock-recounts/${recount.id}/recount`, {}, { approval })));
       onChanged();
     } catch (err) {
       setError(errText(err));
@@ -622,7 +657,13 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
                 ))}
               </div>
             ) : (
-              <p className="max-w-xs text-xs text-gray-500">An extra piece — noted. To put it in the stock, add it through Restock.</p>
+              <p className="max-w-xs text-xs text-gray-500">
+                An extra piece — noted. To put it in the stock, add it through Restock in{" "}
+                <Link to="/products" className="underline hover:text-gray-800">
+                  Manage
+                </Link>
+                .
+              </p>
             )}
           </div>
         ))}
@@ -661,7 +702,8 @@ function Review({ recount, onChange, onChanged }: { recount: Recount; onChange: 
 }
 
 // What was decided, once everything has been dealt with (or is on the still-looking list).
-function Decided({ recount }: { recount: Recount }) {
+function Decided({ recount, onChanged }: { recount: Recount; onChanged: () => void }) {
+  const [putBack, setPutBack] = useState<Line | null>(null);
   const rows = recount.lines.filter((l) => l.difference !== 0 || l.known_missing > 0);
   return (
     <div className="mt-4 rounded-xl bg-gray-50 px-4 py-3">
@@ -673,11 +715,27 @@ function Decided({ recount }: { recount: Recount }) {
         {rows.map((l) => (
           <li key={keyOf(l.size, l.color)}>
             {labelOf(l.size, l.color)} — {decision(l)}
+            {l.written_off > 0 && (
+              <button type="button" onClick={() => setPutBack(l)} className="ml-2 text-xs text-gray-500 underline hover:text-gray-800">
+                It turned up — put back
+              </button>
+            )}
           </li>
         ))}
       </ul>
       {recount.note && <p className="mt-1.5 text-sm text-gray-600">{recount.note}.</p>}
       {recount.status === "looking" && <p className="mt-2 text-xs text-gray-500">When you spot a missing piece, mark it found in the list below.</p>}
+      {putBack && (
+        <PutBackModal
+          line={putBack}
+          title={recount.product.product_title}
+          onClose={() => setPutBack(null)}
+          onDone={() => {
+            setPutBack(null);
+            onChanged();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -714,12 +772,19 @@ function LookingList({ items, onChanged }: { items: Missing[]; onChanged: () => 
               <p className="text-xs text-gray-500">
                 {labelOf(i.size, i.color)} · {pieces(i.remaining)} · missing since {formatDate(i.since)} ({ago(i.since)})
               </p>
+              {i.available < i.remaining && (
+                <p className="mt-0.5 text-xs text-amber-700">
+                  The system only has {i.available} of this left — the rest was sold or taken out since. Mark it found to clear it.
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <Button variant="primary" onClick={() => setActing({ item: i, mode: "found" })}>
                 Found it
               </Button>
-              <Button onClick={() => setActing({ item: i, mode: "writeoff" })}>Give up…</Button>
+              <Button onClick={() => setActing({ item: i, mode: "writeoff" })} disabled={i.available < i.remaining}>
+                Give up…
+              </Button>
             </div>
           </div>
         ))}
@@ -753,7 +818,7 @@ function LookingModal({ item, mode, onClose, onDone }: { item: Missing; mode: "f
     setError(null);
     try {
       if (mode === "found") {
-        await api.post(`/stock-recounts/lines/${item.line_id}/found`, { quantity: n });
+        await runWithApproval((approval) => api.post(`/stock-recounts/lines/${item.line_id}/found`, { quantity: n }, { approval }));
         toast.success(n === 1 ? "Found — it's off your list." : `Found ${n} — off your list.`);
       } else {
         await runWithApproval((approval) => api.post(`/stock-recounts/lines/${item.line_id}/write-off`, { reason, quantity: n }, { approval }));
@@ -825,6 +890,68 @@ function LookingModal({ item, mode, onClose, onDone }: { item: Missing; mode: "f
   );
 }
 
+// A piece that was written off turned up after all: it goes back into the stock.
+function PutBackModal({ line, title, onClose, onDone }: { line: Line; title: string; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const { runWithApproval } = useAdminApproval();
+  const [qty, setQty] = useState(String(line.written_off));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = Math.min(line.written_off, Math.max(1, parseInt(qty, 10) || 1));
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      await runWithApproval((approval) => api.post(`/stock-recounts/lines/${line.id}/put-back`, { quantity: n }, { approval }));
+      toast.success(`${pieces(n)} back in your stock.`);
+      onDone();
+    } catch (err) {
+      setError(errText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      size="sm"
+      title="Put back in stock"
+      subtitle={`${title} · ${labelOf(line.size, line.color)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={go} disabled={busy}>
+            {busy ? "Saving…" : `Put back ${pieces(n)}`}
+          </Button>
+        </>
+      }
+    >
+      {line.written_off > 1 && (
+        <div className="mb-4">
+          <p className="mb-1.5 text-sm text-gray-700">How many turned up?</p>
+          <input
+            inputMode="numeric"
+            aria-label="How many"
+            value={qty}
+            onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-center tabular-nums focus:border-gray-900 focus:outline-none"
+          />
+          <span className="ml-2 text-xs text-gray-500">of {line.written_off} written off</span>
+        </div>
+      )}
+      <p className="text-sm text-gray-600">The same pieces the recount took out go back on sale, and the history says they were found.</p>
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Pick a different product
 
@@ -859,14 +986,16 @@ function ChangeProductModal({ currentId, onClose, onPick }: { currentId: number;
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The history
 
-function History({ rows }: { rows: HistoryRow[] }) {
+function History({ rows, onChanged }: { rows: HistoryRow[]; onChanged: () => void }) {
   const [open, setOpen] = useState<number | null>(null);
   const [detail, setDetail] = useState<Recount | null>(null);
+  const [putBack, setPutBack] = useState<Line | null>(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     setDetail(null);
     if (open === null) return;
     api.get<Recount>(`/stock-recounts/${open}`).then(setDetail).catch(() => setDetail(null));
-  }, [open]);
+  }, [open, version]);
 
   return (
     <Card>
@@ -880,11 +1009,11 @@ function History({ rows }: { rows: HistoryRow[] }) {
               <button
                 type="button"
                 onClick={() => setOpen(open === r.id ? null : r.id)}
-                className="-mx-2 flex w-full items-center gap-3 rounded px-2 py-2.5 text-left transition hover:bg-gray-50"
+                className="-mx-2 flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded px-2 py-2.5 text-left transition hover:bg-gray-50"
               >
                 <span className="w-16 shrink-0 text-xs text-gray-500">{formatDate(r.week_start)}</span>
-                <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{r.product_title}</span>
-                <span className="shrink-0 text-xs">{historyResult(r)}</span>
+                <span className="min-w-0 flex-1 basis-40 truncate text-sm text-gray-900">{r.product_title}</span>
+                <span className="ml-16 shrink-0 text-xs sm:ml-0">{historyResult(r)}</span>
                 {open === r.id ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
               </button>
               {open === r.id && (
@@ -908,6 +1037,11 @@ function History({ rows }: { rows: HistoryRow[] }) {
                           <li key={keyOf(l.size, l.color)}>
                             {labelOf(l.size, l.color)}: {l.counted} counted of {l.expected}
                             {l.difference !== 0 || l.known_missing > 0 ? ` — ${decision(l)}` : ""}
+                            {l.written_off > 0 && (
+                              <button type="button" onClick={() => setPutBack(l)} className="ml-2 text-gray-500 underline hover:text-gray-800">
+                                It turned up — put back
+                              </button>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -918,6 +1052,18 @@ function History({ rows }: { rows: HistoryRow[] }) {
             </div>
           ))}
         </div>
+      )}
+      {putBack && detail && (
+        <PutBackModal
+          line={putBack}
+          title={detail.product.product_title}
+          onClose={() => setPutBack(null)}
+          onDone={() => {
+            setPutBack(null);
+            setVersion((v) => v + 1);
+            onChanged();
+          }}
+        />
       )}
     </Card>
   );

@@ -256,16 +256,23 @@ export function settleRecount(id: number) {
   ).run(status, status, id);
 }
 
-// Mark `qty` pieces of a "looking" line as found, finishing the line when nothing is left to look for.
-export function markFound(line: LineRow, qty: number) {
+// Mark `qty` pieces of a "looking" line as found, finishing the line when nothing is left to look for. `note` says why when it wasn't
+// a real find (the system no longer has the piece).
+export function markFound(line: LineRow, qty: number, note?: string) {
   const remaining = lineRemaining(line);
   const take = Math.min(qty, remaining);
   const left = remaining - take;
   db.prepare(
     `UPDATE stock_recount_lines SET found = found + ?, found_at = datetime('now', '+330 minutes'),
+       resolved_note = COALESCE(?, resolved_note),
        resolution = CASE WHEN ? = 0 THEN (CASE WHEN written_off > 0 THEN 'written_off' ELSE 'found' END) ELSE 'looking' END
      WHERE id = ?`
-  ).run(take, left, line.id);
+  ).run(take, note ?? null, left, line.id);
   settleRecount(line.recount_id);
   return take;
+}
+
+// The still-looking entries for one size/colour of a product, read fresh (oldest first).
+export function lookingForCombo(productId: number, size: string, color: string, exceptRecount = 0) {
+  return lookingFor(productId, exceptRecount).filter((x) => x.line.size === size && x.line.color === color);
 }

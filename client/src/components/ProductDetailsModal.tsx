@@ -34,7 +34,11 @@ interface Details {
   lots: Lot[];
   pieces: number;
   in_stock: number;
+  // The weekly recount: when it was last counted on the shelf, and pieces of it still being looked for.
+  recount?: { last: { week_start: string; status: string } | null; looking: number };
 }
+
+const RECOUNT_WORDS: Record<string, string> = { matched: "matched", needs_review: "a difference to decide", looking: "some pieces being looked for", resolved: "a difference settled" };
 
 const rs = (n: number | null | undefined) => (n == null ? "—" : `Rs. ${Math.round(n).toLocaleString()}`);
 
@@ -110,6 +114,12 @@ export default function ProductDetailsModal({ productId, productTitle, onClose, 
               <StockCount label="Left" value={data.stock.left} />
               {data.stock.taken_out > 0 && <StockCount label="Taken out" value={data.stock.taken_out} muted />}
             </div>
+            {data.recount && (
+              <p className="-mt-3 mb-5 text-xs text-gray-500">
+                {data.recount.last ? `Last counted on the shelf ${formatDate(data.recount.last.week_start)} — ${RECOUNT_WORDS[data.recount.last.status] ?? data.recount.last.status}` : "Not counted on the shelf yet"}
+                {data.recount.looking > 0 && <span className="text-amber-700"> · {data.recount.looking} {data.recount.looking === 1 ? "piece" : "pieces"} being looked for</span>}
+              </p>
+            )}
             <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">Where the stock came from</p>
             <Table>
               <thead>

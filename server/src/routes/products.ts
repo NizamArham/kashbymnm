@@ -205,6 +205,22 @@ productsRouter.get(
       lots,
       pieces: lots.reduce((sum, l) => sum + l.pieces, 0),
       in_stock: lots.reduce((sum, l) => sum + l.in_stock, 0),
+      // When this product was last counted on the shelf (the weekly recount), and how many of its pieces are still being looked for.
+      recount: {
+        last: db
+          .prepare(
+            `SELECT week_start, status FROM stock_recounts WHERE product_id = ? AND status IN ('matched', 'needs_review', 'looking', 'resolved') ORDER BY week_start DESC LIMIT 1`
+          )
+          .get(product.id) ?? null,
+        looking: (
+          db
+            .prepare(
+              `SELECT COALESCE(SUM(MAX(0, l.expected - l.known_missing - l.counted - l.found - l.written_off)), 0) AS n
+               FROM stock_recount_lines l JOIN stock_recounts r ON r.id = l.recount_id WHERE r.product_id = ? AND l.resolution = 'looking'`
+            )
+            .get(product.id) as { n: number }
+        ).n,
+      },
     });
   })
 );
