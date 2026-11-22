@@ -1769,7 +1769,7 @@ export default function PosPage() {
                           <span className="font-medium">International order — {overseasCountry}.</span>{" "}
                           {isFreeDelivery
                             ? "Delivery is free for the customer."
-                            : "The delivery charge isn't worked out here. Add it from Shipments once the courier quotes it."}
+                            : "The delivery charge isn't worked out here — add it from Shipments once the courier quotes it. Choose the courier that ships there under Delivery partner; if it isn't in the list, add it under Shipments → Delivery Partners."}
                         </p>
                       </div>
                     )}
@@ -2791,9 +2791,12 @@ export default function PosPage() {
                         <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                           <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
                           <p className="text-xs text-amber-800">
-                            This address is in {defaultAddr.country?.trim()}. Make sure {partnerLabel(deliveryPartner)} ships there — if not, go back and choose
-                            an international courier. The delivery charge isn't worked out at checkout for an international order: add it from Shipments once the
-                            courier quotes it.
+                            This address is in {defaultAddr.country?.trim()}.{" "}
+                            {deliveryPartner
+                              ? `Make sure ${partnerLabel(deliveryPartner)} ships there — if not, go back and choose a courier that does.`
+                              : "No delivery partner is chosen yet — go back and choose a courier that ships there."}{" "}
+                            If it isn't in the list, add it under Shipments → Delivery Partners. The delivery charge isn't worked out at checkout for an international
+                            order: add it from Shipments once the courier quotes it.
                           </p>
                         </div>
                       )}
