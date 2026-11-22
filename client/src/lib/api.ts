@@ -8,10 +8,13 @@ export class ApiRequestError extends Error {
   status: number;
   // "needs_approval" = a cashier can't do this alone; an admin's password at the till unlocks it.
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  // Extra facts sent with the error (e.g. which customer already has a phone number).
+  details?: Record<string, any>;
+  constructor(status: number, message: string, code?: string, details?: Record<string, any>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -58,7 +61,7 @@ async function request<T>(
       localStorage.removeItem("mm_user");
       window.location.href = "/login";
     }
-    throw new ApiRequestError(res.status, message, data?.code);
+    throw new ApiRequestError(res.status, message, data?.code, data?.details);
   }
 
   return data as T;

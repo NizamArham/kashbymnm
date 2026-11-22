@@ -1,3 +1,4 @@
+import { db } from "../db/connection";
 import { ApiError } from "./errors";
 
 // Phone numbers are saved in one of two shapes (the client's lib/phone.ts
@@ -39,4 +40,36 @@ export function normalizePhone(raw: string | null | undefined): string | undefin
     throw new ApiError(400, "That phone number doesn't look right — an international number has 8 to 15 digits including the country code.");
   }
   return `+${code ?? ""}${national}`;
+}
+
+// A phone number belongs to ONE customer: it is how a person is recognised at the till, and two records for the same number split their
+// orders, points and balance between them. Checked against both of a customer's numbers (phone and phone2). `exceptId` leaves out the
+// customer being edited, so keeping their own number is never a clash. Numbers are stored in the shapes normalizePhone makes, so a plain
+// comparison is enough.
+export function customerWithPhone(phone: string | null | undefined, exceptId?: number): { id: number; name: string; customer_code: string } | undefined {
+  if (!phone) return undefined;
+  return db
+    .prepare(`SELECT id, name, customer_code FROM customers WHERE (phone = ? OR phone2 = ?) AND id <> ? LIMIT 1`)
+    .get(phone, phone, exceptId ?? -1) as { id: number; name: string; customer_code: string } | undefined;
+}
+
+export function assertPhoneFree(phone: string | null | undefined, exceptId?: number): void {
+  const owner = customerWithPhone(phone, exceptId);
+  if (owner) {
+    throw new ApiError(409, `This number already belongs to ${owner.name} (${owner.customer_code}).`, "duplicate_phone", { customer: owner });
+  }
+}
+
+// The database's own guard behind the check above: no two customers can hold the same main number. Added here, once — and only when the
+// existing records allow it (a database that already holds a duplicate keeps working, and gets the guard on the first start after the
+// duplicate is cleaned up).
+{
+  const hasTable = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customers'`).get();
+  if (hasTable) {
+    try {
+      db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_phone_unique ON customers(phone) WHERE phone IS NOT NULL AND phone <> ''`);
+    } catch {
+      console.warn("Customer phone numbers aren't enforced unique by the database yet: two customers already share a number. Remove the duplicate and restart.");
+    }
+  }
 }

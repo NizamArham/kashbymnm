@@ -1,11 +1,12 @@
 import { useState, useEffect, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, MapPin, Phone, UserRound } from "lucide-react";
+import { MapPin, Phone, UserRound } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown } from "../components/ui";
 import { CountryCityFields } from "../components/CountryCityFields";
 import { addressText } from "../lib/address";
 import PhoneInput from "../components/PhoneInput";
+import { PhoneOwnerNotice, usePhoneOwner } from "../components/PhoneOwnerNotice";
 import { phoneError } from "../lib/phone";
 import { CustomerGender } from "../lib/types";
 
@@ -23,29 +24,9 @@ export default function AddCustomerPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Warns if the phone number being entered already belongs to an
-  // existing customer, so the same person doesn't get added twice under
-  // slightly different name spellings.
-  const [duplicateWarning, setDuplicateWarning] = useState<{ name: string; customer_code: string } | null>(null);
-
-  useEffect(() => {
-    const trimmed = phone.trim();
-    if (!trimmed) {
-      setDuplicateWarning(null);
-      return;
-    }
-    const timeout = setTimeout(async () => {
-      try {
-        const result = await api.get<{ exists: boolean; customer: { name: string; customer_code: string } | null }>(
-          `/customers/check-phone?phone=${encodeURIComponent(trimmed)}`
-        );
-        setDuplicateWarning(result.exists && result.customer ? result.customer : null);
-      } catch {
-        // non-critical check
-      }
-    }, 400);
-    return () => clearTimeout(timeout);
-  }, [phone]);
+  // A number belongs to one customer: if either number being entered is already someone's, say whose — and saving is held until it is changed.
+  const phoneOwner = usePhoneOwner(phone);
+  const phone2Owner = usePhoneOwner(phone2);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -90,7 +71,6 @@ export default function AddCustomerPage() {
       setAddLine2("");
       setCity("");
       setCountry("");
-      setDuplicateWarning(null);
       setTimeout(() => navigate("/customers"), 900);
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "Failed to add customer");
@@ -113,20 +93,13 @@ export default function AddCustomerPage() {
           <FormGroup>
             <Label>Phone</Label>
             <PhoneInput value={phone} onChange={setPhone} />
-            {duplicateWarning && (
-              <div className="mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                <AlertTriangle size={14} className="text-amber-600 flex-shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-800">
-                  This number already belongs to <strong>{duplicateWarning.name}</strong> ({duplicateWarning.customer_code}). Check
-                  before adding a duplicate.
-                </p>
-              </div>
-            )}
+            {phoneOwner && <PhoneOwnerNotice owner={phoneOwner} />}
           </FormGroup>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormGroup>
               <Label>Phone 2 (optional)</Label>
               <PhoneInput value={phone2} onChange={setPhone2} />
+              {phone2Owner && <PhoneOwnerNotice owner={phone2Owner} />}
             </FormGroup>
             <FormGroup>
               <Label>Gender</Label>
@@ -156,7 +129,7 @@ export default function AddCustomerPage() {
           {error && <ErrorText>{error}</ErrorText>}
           {success && <SuccessText>{success}</SuccessText>}
 
-            <Button type="submit" variant="primary" disabled={submitting} className="mt-2">
+            <Button type="submit" variant="primary" disabled={submitting || !!phoneOwner || !!phone2Owner} className="mt-2">
               {submitting ? "Adding..." : "Add customer"}
             </Button>
           </Card>

@@ -7,7 +7,7 @@ import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { storeCreditSources } from "../lib/storeCreditSources";
 import { loyaltyBalance } from "../lib/loyalty";
-import { normalizePhone } from "../lib/phones";
+import { normalizePhone, assertPhoneFree, customerWithPhone } from "../lib/phones";
 import { approveIfNeeded } from "../lib/approval";
 import { exchangeOutcomeForSale } from "../lib/exchangeOutcome";
 import { WITH_COURIER_SQL, ON_DELIVERY_SQL, REAL_OWED_SQL } from "../lib/owedSql";
@@ -255,9 +255,8 @@ customersRouter.get(
     }
     if (!phone) return res.json({ exists: false });
 
-    const existing = db
-      .prepare(`SELECT id, name, customer_code FROM customers WHERE phone = ? OR phone2 = ?`)
-      .get(phone, phone);
+    const exceptId = Number(req.query.except) || undefined;
+    const existing = customerWithPhone(phone, exceptId);
 
     res.json({ exists: !!existing, customer: existing ?? null });
   })
@@ -295,13 +294,19 @@ customersRouter.post(
     if (data.bonus_points && req.user!.role !== "admin") {
       throw new ApiError(403, "Only an admin can give a customer starting points");
     }
+    // One number, one customer: a number that is already someone's is refused, naming who has it.
+    const phone = normalizePhone(data.phone) ?? null;
+    const phone2 = normalizePhone(data.phone2) ?? null;
+    if (phone && phone === phone2) throw new ApiError(400, "Phone 2 is the same number as the main phone — leave it empty or enter a different one.");
+    assertPhoneFree(phone);
+    assertPhoneFree(phone2);
     const customer_code = nextCustomerCode(data.gender);
 
     const result = db
       .prepare(
         `INSERT INTO customers (customer_code, name, phone, phone2, bonus_points, gender) VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .run(customer_code, data.name, normalizePhone(data.phone) ?? null, normalizePhone(data.phone2) ?? null, data.bonus_points ?? 0, data.gender);
+      .run(customer_code, data.name, phone, phone2, data.bonus_points ?? 0, data.gender);
 
     const created = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(result.lastInsertRowid);
     res.status(201).json(created);
@@ -323,6 +328,10 @@ customersRouter.put(
     if (data.phone2 !== undefined && data.phone2 !== existing.phone2) phones.phone2 = normalizePhone(data.phone2) ?? null;
 
     const merged = { ...existing, ...data, ...phones };
+    // A number being changed to one that is already someone else's is refused (keeping your own is fine).
+    if (merged.phone && merged.phone === merged.phone2) throw new ApiError(400, "Phone 2 is the same number as the main phone — leave it empty or enter a different one.");
+    if (phones.phone) assertPhoneFree(phones.phone, existing.id);
+    if (phones.phone2) assertPhoneFree(phones.phone2, existing.id);
     // Correcting gender here only affects new filtering/segmentation —
     // it never regenerates customer_code, same as an invoice's category
     // is fixed forever once issued (see nextInvoiceCode).

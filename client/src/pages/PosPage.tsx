@@ -53,6 +53,7 @@ import { whatsappMessageLink, loyaltyPointsMessage } from "../lib/whatsapp";
 import { normalizePhone, phoneError } from "../lib/phone";
 import { findCustomers, CASHIER_SEARCH_MIN_CHARS } from "../lib/customerSearch";
 import PhoneInput from "../components/PhoneInput";
+import { PhoneOwnerNotice, usePhoneOwner, PhoneOwner } from "../components/PhoneOwnerNotice";
 import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill } from "../lib/receipts";
 import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsModal";
 import { useConfirm, useToast } from "../components/Feedback";
@@ -196,6 +197,9 @@ export default function PosPage() {
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [newCustomerPhone2, setNewCustomerPhone2] = useState("");
+  // A number belongs to one customer: if the number typed in the New customer dialog is already someone's, say whose.
+  const phoneOwner = usePhoneOwner(showAddCustomer ? newCustomerPhone : "");
+  const phone2Owner = usePhoneOwner(showAddCustomer ? newCustomerPhone2 : "");
   const [newCustomerGender, setNewCustomerGender] = useState<CustomerGender>("unspecified");
   const [newCustomerAddr1, setNewCustomerAddr1] = useState("");
   const [newCustomerAddr2, setNewCustomerAddr2] = useState("");
@@ -1062,6 +1066,17 @@ export default function PosPage() {
     setNewCustomerCountry("");
     setAddCustomerError(null);
     setCustomerSearchOpen(false);
+  }
+
+  // That person is already a customer: carry on with them for this sale instead of adding a second record.
+  async function useExistingCustomer(owner: PhoneOwner) {
+    try {
+      const full = await api.get<Customer>(`/customers/${owner.id}`);
+      setShowAddCustomer(false);
+      await selectCustomer(full);
+    } catch {
+      setAddCustomerError("Couldn't open that customer — search for them by name or number instead.");
+    }
   }
 
   async function submitNewCustomer() {
@@ -2644,7 +2659,7 @@ export default function PosPage() {
           footer={
             <>
               <Button onClick={() => setShowAddCustomer(false)}>Cancel</Button>
-              <Button variant="primary" disabled={addCustomerSubmitting} onClick={submitNewCustomer}>
+              <Button variant="primary" disabled={addCustomerSubmitting || !!phoneOwner || !!phone2Owner} onClick={submitNewCustomer}>
                 {addCustomerSubmitting ? "Saving..." : "Save & select"}
               </Button>
             </>
@@ -2666,6 +2681,8 @@ export default function PosPage() {
                       <PhoneInput value={newCustomerPhone2} onChange={setNewCustomerPhone2} />
                     </FormGroup>
                   </div>
+                  {phoneOwner && <PhoneOwnerNotice owner={phoneOwner} onUse={useExistingCustomer} />}
+                  {phone2Owner && <PhoneOwnerNotice owner={phone2Owner} onUse={useExistingCustomer} />}
                   <FormGroup>
                     <Label>Gender</Label>
                     <Dropdown

@@ -6,10 +6,13 @@ export class ApiError extends Error {
   // A short machine-readable reason the screen can act on (e.g. "needs_approval" opens the
   // admin-password prompt), alongside the human message.
   code?: string;
-  constructor(statusCode: number, message: string, code?: string) {
+  // Extra facts the screen can act on (e.g. which customer already has this phone number).
+  details?: Record<string, unknown>;
+  constructor(statusCode: number, message: string, code?: string, details?: Record<string, unknown>) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -30,7 +33,7 @@ export function errorHandler(
   _next: NextFunction
 ) {
   if (err instanceof ApiError) {
-    return res.status(err.statusCode).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+    return res.status(err.statusCode).json({ error: err.message, ...(err.code ? { code: err.code } : {}), ...(err.details ? { details: err.details } : {}) });
   }
 
   // A request that failed validation (a missing or badly-formed field) is the

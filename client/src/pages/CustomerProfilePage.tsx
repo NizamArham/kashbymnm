@@ -15,6 +15,7 @@ import { downloadBalanceSlip } from "../lib/balanceSlip";
 import { whatsappMessageLink, loyaltyPointsMessage } from "../lib/whatsapp";
 import { normalizePhone, phoneError, whatsappNumber } from "../lib/phone";
 import PhoneInput from "../components/PhoneInput";
+import { PhoneOwnerNotice, usePhoneOwner } from "../components/PhoneOwnerNotice";
 import CustomerOrderHistoryPage from "./CustomerOrderHistoryPage";
 import CustomerPaymentHistoryPage from "./CustomerPaymentHistoryPage";
 import CustomerLoyaltyHistoryPage from "./CustomerLoyaltyHistoryPage";
@@ -206,6 +207,9 @@ export default function CustomerProfilePage() {
   });
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  // A number belongs to one customer: a number typed here that is already someone else's is flagged (their own number is fine).
+  const editPhoneOwner = usePhoneOwner(isEditing ? editForm.phone : "", customer?.id);
+  const editPhone2Owner = usePhoneOwner(isEditing ? editForm.phone2 : "", customer?.id);
 
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [newAddr, setNewAddr] = useState({ address_line1: "", address_line2: "", city: "", country: "" });
@@ -1037,10 +1041,12 @@ export default function CustomerProfilePage() {
                                       <FormGroup>
                                         <Label>Phone</Label>
                                         <PhoneInput value={editForm.phone} onChange={(v) => setEditForm((f) => ({ ...f, phone: v }))} />
+                                        {editPhoneOwner && <PhoneOwnerNotice owner={editPhoneOwner} />}
                                       </FormGroup>
                                       <FormGroup>
                                         <Label>Phone 2</Label>
                                         <PhoneInput value={editForm.phone2} onChange={(v) => setEditForm((f) => ({ ...f, phone2: v }))} />
+                                        {editPhone2Owner && <PhoneOwnerNotice owner={editPhone2Owner} />}
                                       </FormGroup>
                                       <FormGroup>
                                         <Label>Gender</Label>
@@ -1061,7 +1067,7 @@ export default function CustomerProfilePage() {
                                       <Button size="sm" onClick={cancelEdit}>
                                         Cancel
                                       </Button>
-                                      <Button size="sm" variant="primary" onClick={() => saveEdit(customer.id)}>
+                                      <Button size="sm" variant="primary" disabled={!!editPhoneOwner || !!editPhone2Owner} onClick={() => saveEdit(customer.id)}>
                                         Save
                                       </Button>
                                     </div>
