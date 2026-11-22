@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
 import { Button, ErrorText, Input } from "./ui";
 
+export interface BankDetails {
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+  branch: string;
+}
+
 export interface SavedBankAccount {
   id: number;
   bank_name: string;
@@ -18,6 +25,8 @@ export default function AddBankAccountForm({
   makeDefault,
   onSaved,
   onCancel,
+  onUseOnce,
+  saveLabel = "Save & use",
 }: {
   endpoint: string;
   // The first account a person has becomes their default.
@@ -25,6 +34,9 @@ export default function AddBankAccountForm({
   onSaved: (account: SavedBankAccount) => void;
   // Left out when there is nothing to go back to (no account exists yet).
   onCancel?: () => void;
+  // Adds a second choice: use these details for this one payment without saving them anywhere.
+  onUseOnce?: (details: BankDetails) => void;
+  saveLabel?: string;
 }) {
   const [bank, setBank] = useState("");
   const [holder, setHolder] = useState("");
@@ -33,6 +45,14 @@ export default function AddBankAccountForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [bank, holder, number]);
+
+  function useOnce() {
+    if (!bank.trim() || !number.trim()) {
+      setError("Bank and account number are needed.");
+      return;
+    }
+    onUseOnce?.({ bank_name: bank.trim(), account_name: holder.trim(), account_number: number.trim(), branch: branch.trim() });
+  }
 
   async function save() {
     if (!bank.trim() || !holder.trim() || !number.trim()) {
@@ -65,10 +85,15 @@ export default function AddBankAccountForm({
       <Input placeholder="Account holder name" value={holder} onChange={(e) => setHolder(e.target.value)} />
       <Input placeholder="Account number" value={number} onChange={(e) => setNumber(e.target.value)} />
       {error && <ErrorText>{error}</ErrorText>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" onClick={save} disabled={busy}>
-          {busy ? "Saving…" : "Save & use"}
+          {busy ? "Saving…" : saveLabel}
         </Button>
+        {onUseOnce && (
+          <Button size="sm" onClick={useOnce} disabled={busy}>
+            Use for this payment only
+          </Button>
+        )}
         {onCancel && (
           <Button size="sm" onClick={onCancel} disabled={busy}>
             Cancel

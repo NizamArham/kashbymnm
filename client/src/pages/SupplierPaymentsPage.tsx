@@ -16,7 +16,7 @@ import { SupplierPayment, SupplierBalance, Supplier, Purchase, BankAccount } fro
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Table, Th, Td, Dropdown, EmptyState, DateRangePicker, DatePicker, HelpHint, TabToggle, Modal, MoneyInput } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
-import AddBankAccountForm from "../components/AddBankAccountForm";
+import AddBankAccountForm, { BankDetails } from "../components/AddBankAccountForm";
 
 export default function SupplierPaymentsPage() {
   const navigate = useNavigate();
@@ -43,7 +43,8 @@ export default function SupplierPaymentsPage() {
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const [showRecord, setShowRecord] = useState(false);
-  const [paymentStep, setPaymentStep] = useState<1 | 2>(1);
+  // 1 = how it was paid, 2 = the details, 3 = a bank account's details (a second slide in the same dialog).
+  const [paymentStep, setPaymentStep] = useState<1 | 2 | 3>(1);
   const [supplierId, setSupplierId] = useState("");
   // The bills this payment is for (none = a general payment). A cheque goes against one bill at most; cash, card and bank transfers
   // can cover several. `purchaseId` / `setPurchaseId` are the single-bill view of it, used by the cheque paths and the resets.
@@ -61,9 +62,8 @@ export default function SupplierPaymentsPage() {
   // the plain supplier list doesn't carry bank accounts.
   const [supplierBankAccounts, setSupplierBankAccounts] = useState<BankAccount[]>([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
-  // Bank details can be added right here, so there is no trip to the Suppliers page: shown straight away when there are none yet, and behind
-  // "+ Add another account" when there are some.
-  const [addingBank, setAddingBank] = useState(false);
+  // Bank details typed in for THIS payment only (not saved to the supplier). Picked with the radio value "once".
+  const [oneTimeAccount, setOneTimeAccount] = useState<BankDetails | null>(null);
 
   // Pay a supplier by cheque — a LIST of one or more, mixing in-hand
   // (searched by number, same pattern as looking up a purchase/sale by
@@ -202,7 +202,7 @@ export default function SupplierPaymentsPage() {
   // coming from their profile page — so the picker never claims "no account on file" for a supplier that has one.
   async function loadSupplierBankAccounts(id: string) {
     setSupplierBankAccounts([]);
-    setAddingBank(false);
+    setOneTimeAccount(null);
     if (!id) return;
     try {
       const full = await api.get<Supplier>(`/suppliers/${id}`);
@@ -381,10 +381,22 @@ export default function SupplierPaymentsPage() {
         purchase_ids: pickedPurchases.length > 1 ? pickedPurchases : undefined,
         amount: amt,
         method: method || undefined,
-        bank_account_id: method === "bank_transfer" ? parseInt(selectedBankAccountId, 10) : undefined,
+        ...(method === "bank_transfer"
+          ? selectedBankAccountId === "once" && oneTimeAccount
+            ? {
+                one_time_account: {
+                  bank_name: oneTimeAccount.bank_name,
+                  account_number: oneTimeAccount.account_number,
+                  ...(oneTimeAccount.account_name ? { account_name: oneTimeAccount.account_name } : {}),
+                  ...(oneTimeAccount.branch ? { branch: oneTimeAccount.branch } : {}),
+                },
+              }
+            : { bank_account_id: parseInt(selectedBankAccountId, 10) }
+          : {}),
         notes: notes.trim() || undefined,
       });
       setFormSuccess("Payment recorded.");
+      setOneTimeAccount(null);
       setSupplierId("");
       setPurchaseId("");
       setAmount("");
@@ -415,32 +427,38 @@ export default function SupplierPaymentsPage() {
           onClose={() => {
             setShowRecord(false);
             setPaymentStep(1);
+            setOneTimeAccount(null);
           }}
           title={
             <span className="inline-flex items-center gap-3">
-              {paymentStep === 2 && (
+              {paymentStep !== 1 && (
                 <button
                   type="button"
-                  onClick={() => setPaymentStep(1)}
+                  onClick={() => setPaymentStep(paymentStep === 3 ? 2 : 1)}
                   className="text-gray-400 hover:text-gray-700 flex-shrink-0"
-                  title="Back to method"
+                  title={paymentStep === 3 ? "Back to payment details" : "Back to method"}
                 >
                   <ArrowLeft size={18} />
                 </button>
               )}
-              {paymentStep === 1 ? "Record a payment" : "Payment details"}
+              {paymentStep === 1 ? "Record a payment" : paymentStep === 3 ? "Account details" : "Payment details"}
             </span>
           }
           footer={
             <>
-              <Button
-                onClick={() => {
-                  setShowRecord(false);
-                  setPaymentStep(1);
-                }}
-              >
-                Cancel
-              </Button>
+              {paymentStep === 3 ? (
+                <Button onClick={() => setPaymentStep(2)}>Back</Button>
+              ) : (
+                <Button
+                  onClick={() => {
+                    setShowRecord(false);
+                    setPaymentStep(1);
+                    setOneTimeAccount(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
               {paymentStep === 2 && (
                 <Button variant="primary" onClick={handleRecordPayment} disabled={submitting}>
                   {submitting ? "Recording..." : "Record payment"}
@@ -496,6 +514,27 @@ export default function SupplierPaymentsPage() {
                       <FileText size={24} className="text-gray-700" />
                       <span className="text-sm font-medium text-gray-900">Cheque</span>
                     </button>
+                  </div>
+                </div>
+              ) : paymentStep === 3 ? (
+                <div className="h-full overflow-y-auto px-6 py-6">
+                  <div className="mx-auto max-w-md">
+                    <p className="mb-3 text-sm text-gray-600">Save it for next time, or use it for this payment only.</p>
+                    <AddBankAccountForm
+                      endpoint={`/suppliers/${supplierId}/bank-accounts`}
+                      makeDefault={supplierBankAccounts.length === 0}
+                      saveLabel="Save to supplier"
+                      onUseOnce={(details) => {
+                        setOneTimeAccount(details);
+                        setSelectedBankAccountId("once");
+                        setPaymentStep(2);
+                      }}
+                      onSaved={(account) => {
+                        setSupplierBankAccounts((list) => [...list, account as BankAccount]);
+                        setSelectedBankAccountId(String(account.id));
+                        setPaymentStep(2);
+                      }}
+                    />
                   </div>
                 </div>
               ) : (
@@ -714,56 +753,73 @@ export default function SupplierPaymentsPage() {
                         ) : (
                           <>
                             <p className="mb-2 text-xs font-medium text-gray-700">Send to</p>
-                            {supplierBankAccounts.length > 0 && (
-                              <div className="space-y-2">
-                                {supplierBankAccounts.map((a) => (
-                                  <label
-                                    key={a.id}
-                                    className={`flex items-start gap-2 border rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
-                                      String(a.id) === selectedBankAccountId ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"
-                                    }`}
+                            {supplierBankAccounts.length === 0 && !oneTimeAccount && <p className="mb-2 text-xs text-gray-500">No bank accounts saved</p>}
+                            <div className="space-y-2">
+                              {supplierBankAccounts.map((a) => (
+                                <label
+                                  key={a.id}
+                                  className={`flex items-start gap-2 border rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
+                                    String(a.id) === selectedBankAccountId ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"
+                                  }`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="supplier-bank-account"
+                                    checked={String(a.id) === selectedBankAccountId}
+                                    onChange={() => setSelectedBankAccountId(String(a.id))}
+                                    className="mt-0.5"
+                                  />
+                                  <div>
+                                    <p className="font-medium text-gray-900">
+                                      {a.bank_name} {a.is_default === 1 && <span className="text-xs text-green-600 font-normal">(default)</span>}
+                                    </p>
+                                    <p className="text-xs text-gray-500">
+                                      {a.account_name} — {a.account_number}
+                                      {a.branch ? ` — ${a.branch}` : ""}
+                                    </p>
+                                  </div>
+                                </label>
+                              ))}
+                              {oneTimeAccount && (
+                                <label
+                                  className={`flex items-start gap-2 border rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
+                                    selectedBankAccountId === "once" ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"
+                                  }`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="supplier-bank-account"
+                                    checked={selectedBankAccountId === "once"}
+                                    onChange={() => setSelectedBankAccountId("once")}
+                                    className="mt-0.5"
+                                  />
+                                  <div className="flex-1">
+                                    <p className="font-medium text-gray-900">
+                                      {oneTimeAccount.bank_name} <span className="text-xs text-amber-700 font-normal">(this payment only)</span>
+                                    </p>
+                                    <p className="text-xs text-gray-500">
+                                      {oneTimeAccount.account_name ? `${oneTimeAccount.account_name} — ` : ""}
+                                      {oneTimeAccount.account_number}
+                                      {oneTimeAccount.branch ? ` — ${oneTimeAccount.branch}` : ""}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setOneTimeAccount(null);
+                                      if (selectedBankAccountId === "once") setSelectedBankAccountId("");
+                                    }}
+                                    className="text-xs text-gray-500 underline hover:text-gray-800"
                                   >
-                                    <input
-                                      type="radio"
-                                      name="supplier-bank-account"
-                                      checked={String(a.id) === selectedBankAccountId}
-                                      onChange={() => setSelectedBankAccountId(String(a.id))}
-                                      className="mt-0.5"
-                                    />
-                                    <div>
-                                      <p className="font-medium text-gray-900">
-                                        {a.bank_name} {a.is_default === 1 && <span className="text-xs text-green-600 font-normal">(default)</span>}
-                                      </p>
-                                      <p className="text-xs text-gray-500">
-                                        {a.account_name} — {a.account_number}
-                                        {a.branch ? ` — ${a.branch}` : ""}
-                                      </p>
-                                    </div>
-                                  </label>
-                                ))}
-                              </div>
-                            )}
-                            {supplierBankAccounts.length > 0 && !addingBank && (
-                              <button type="button" onClick={() => setAddingBank(true)} className="mt-2 text-xs text-gray-600 underline hover:text-gray-900">
-                                + Add another account
-                              </button>
-                            )}
-                            {(addingBank || supplierBankAccounts.length === 0) && (
-                              <div className={supplierBankAccounts.length > 0 ? "mt-2" : ""}>
-                                {supplierBankAccounts.length === 0 && <p className="mb-2 text-xs text-gray-500">No bank details yet — add them here.</p>}
-                                <AddBankAccountForm
-                                  endpoint={`/suppliers/${supplierId}/bank-accounts`}
-                                  makeDefault={supplierBankAccounts.length === 0}
-                                  onCancel={supplierBankAccounts.length > 0 ? () => setAddingBank(false) : undefined}
-                                  onSaved={(account) => {
-                                    // Saved to the supplier: use it for this payment straight away.
-                                    setSupplierBankAccounts((list) => [...list, account as BankAccount]);
-                                    setSelectedBankAccountId(String(account.id));
-                                    setAddingBank(false);
-                                  }}
-                                />
-                              </div>
-                            )}
+                                    Remove
+                                  </button>
+                                </label>
+                              )}
+                            </div>
+                            <button type="button" onClick={() => setPaymentStep(3)} className="mt-2 text-xs font-medium text-gray-700 underline hover:text-gray-900">
+                              + Add account details
+                            </button>
                           </>
                         )}
                       </div>

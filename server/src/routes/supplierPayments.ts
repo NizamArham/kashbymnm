@@ -22,6 +22,16 @@ const paymentInput = z.object({
   // Only meaningful when method is 'bank_transfer' — which of the
   // supplier's on-file accounts the money is actually going to.
   bank_account_id: z.number().int().positive().optional(),
+  // Or account details used for THIS payment only — typed in at the till and not saved to the supplier. They only go into the payment's
+  // note (the same "— Bank 0123…" text a saved account would give), so the payment still says where the money went.
+  one_time_account: z
+    .object({
+      bank_name: z.string().trim().min(1, "Enter the bank"),
+      account_number: z.string().trim().min(1, "Enter the account number"),
+      account_name: z.string().trim().optional(),
+      branch: z.string().trim().optional(),
+    })
+    .optional(),
   is_partial: z.boolean().optional(),
   notes: z.string().optional(),
 });
@@ -86,14 +96,18 @@ supplierPaymentsRouter.post(
 
     let accountNote = "";
     if (data.method === "bank_transfer") {
-      if (!data.bank_account_id) {
-        throw new ApiError(400, "Select which of the supplier's bank accounts to pay into");
+      if (data.one_time_account && !data.bank_account_id) {
+        accountNote = ` — ${data.one_time_account.bank_name} ${data.one_time_account.account_number}`;
+      } else {
+        if (!data.bank_account_id) {
+          throw new ApiError(400, "Pick the account to send it to.");
+        }
+        const account = db
+          .prepare(`SELECT * FROM supplier_bank_accounts WHERE id = ? AND supplier_id = ?`)
+          .get(data.bank_account_id, data.supplier_id) as any;
+        if (!account) throw new ApiError(400, "That bank account isn't on file for this supplier");
+        accountNote = ` — ${account.bank_name} ${account.account_number}`;
       }
-      const account = db
-        .prepare(`SELECT * FROM supplier_bank_accounts WHERE id = ? AND supplier_id = ?`)
-        .get(data.bank_account_id, data.supplier_id) as any;
-      if (!account) throw new ApiError(400, "That bank account isn't on file for this supplier");
-      accountNote = ` — ${account.bank_name} ${account.account_number}`;
     }
 
     // A payment aimed at several bills is split between them, oldest first, each taking what it still needs — the same figure the
