@@ -26,8 +26,8 @@ export default function BankDetailsSlide({
   const [draft, setDraft] = useState<BankDetails>({ bank_name: "", account_name: "", account_number: "", branch: "" });
   const typed = [draft.account_name.trim(), draft.account_number.trim(), draft.branch.trim()].filter(Boolean).join(" — ");
   return (
-    <div className="grid h-full grid-cols-1 sm:grid-cols-5">
-      <div className="overflow-y-auto border-gray-100 px-6 py-5 sm:col-span-3 sm:border-r">
+    <div className="grid h-full grid-cols-1 content-start overflow-y-auto sm:grid-cols-5 sm:overflow-hidden">
+      <div className="border-gray-100 px-6 py-5 sm:col-span-3 sm:overflow-y-auto sm:border-r">
         <AddBankAccountForm
           variant="page"
           endpoint={endpoint}
@@ -40,7 +40,7 @@ export default function BankDetailsSlide({
           onSaved={onSaved}
         />
       </div>
-      <div className="space-y-4 overflow-y-auto bg-gray-50/50 px-5 py-5 sm:col-span-2">
+      <div className="space-y-4 bg-gray-50/50 px-5 py-5 sm:col-span-2 sm:overflow-y-auto">
         <div>
           <h3 className="mb-3 text-sm font-semibold text-gray-900">Summary</h3>
           <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5">
