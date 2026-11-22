@@ -235,47 +235,71 @@ export function Dropdown({
 }) {
   const compact = size === "sm";
   const [open, setOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
+  // Where the open list sits on screen. It is drawn on the top layer (like the ⋯ menus), not inside the field's own box, so a scrolling
+  // panel or a card that clips its edges can never cut part of the list off.
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery("");
-      }
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setOpen(false);
+      setQuery("");
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Flips the panel above the trigger when there isn't enough room below
-  // (e.g. a field sitting low in a modal or short column) — same idea as
-  // any proper popover, so a long option list never gets cut off against
-  // whatever container it's opening into. The real boundary is usually a
-  // scrollable ancestor (a modal's own scroll area) rather than the whole
-  // window, which is normally much taller than what's actually visible.
-  function computeOpenUpward() {
-    if (!ref.current) return false;
-    const rect = ref.current.getBoundingClientRect();
-    let boundaryBottom = window.innerHeight;
-    let node = ref.current.parentElement;
-    while (node) {
-      if (/(auto|scroll)/.test(window.getComputedStyle(node).overflowY)) {
-        boundaryBottom = Math.min(boundaryBottom, node.getBoundingClientRect().bottom);
-        break;
-      }
-      node = node.parentElement;
-    }
-    const estimatedPanelHeight = (searchable ? 40 : 0) + 250;
-    const spaceBelow = boundaryBottom - rect.bottom;
-    return spaceBelow < estimatedPanelHeight && rect.top > spaceBelow;
+  // Puts the list under the field, or above it when there isn't room below (a field low in a modal or in the POS details panel), and
+  // never taller than the room it has, so every option can be reached by scrolling the list.
+  function place() {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const wanted = Math.min(300, options.length * (compact ? 30 : 42) + 12 + (onCreateNew ? 44 : 0));
+    const up = below < wanted && above > below;
+    setPos({
+      left: r.left,
+      width: r.width,
+      ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+      maxHeight: Math.max(120, Math.min(300, up ? above : below)),
+    });
   }
 
+  // While it is open the list follows its field if the page scrolls or the window changes size.
+  useEffect(() => {
+    if (!open) return;
+    const follow = (e: Event) => {
+      if (panelRef.current?.contains(e.target as Node)) return;
+      place();
+    };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, options.length, compact]);
+
+  // A list wider than its field (a minimum width) mustn't run off the right edge of the screen.
+  useLayoutEffect(() => {
+    if (!open || !pos || !panelRef.current) return;
+    const r = panelRef.current.getBoundingClientRect();
+    if (r.right > window.innerWidth - 8) {
+      const left = Math.max(8, window.innerWidth - 8 - r.width);
+      if (Math.abs(left - pos.left) > 1) setPos({ ...pos, left });
+    }
+  }, [open, pos]);
+
   function toggleOpen() {
-    if (!open) setOpenUpward(computeOpenUpward());
+    if (!open) place();
     setOpen((o) => !o);
   }
 
@@ -285,7 +309,7 @@ export function Dropdown({
   // button gets on click.
   function openPanel() {
     if (!open) {
-      setOpenUpward(computeOpenUpward());
+      place();
       setOpen(true);
       setQuery("");
     }
@@ -354,15 +378,18 @@ export function Dropdown({
         </button>
       )}
 
-      {open && !disabled && (
+      {open &&
+        !disabled &&
+        pos &&
+        createPortal(
         <div
-          className={`absolute z-20 w-full ${compact ? "min-w-[9rem] rounded-xl" : "rounded-2xl"} bg-white border border-gray-200 shadow-xl overflow-hidden ${
-            openUpward ? "bottom-full mb-1.5" : "mt-1.5"
-          } ${menuClassName}`}
+          ref={panelRef}
+          style={{ position: "fixed", left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }}
+          className={`z-[90] ${compact ? "min-w-[9rem] rounded-xl" : "rounded-2xl"} bg-white border border-gray-200 shadow-xl overflow-hidden ${menuClassName}`}
         >
           {/* Searching happens directly in the trigger input above (when
               searchable) — no separate search box in the panel anymore. */}
-          <div className="max-h-72 overflow-y-auto p-1.5">
+          <div className="overflow-y-auto p-1.5" style={{ maxHeight: Math.min(288, pos.maxHeight) }}>
             {filteredOptions.length === 0 ? (
               onCreateNew ? (
                 <button
@@ -408,7 +435,8 @@ export function Dropdown({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
