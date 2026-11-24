@@ -2194,14 +2194,9 @@ export default function PosPage() {
                       )}
                       <div className="flex justify-between text-sm font-semibold pt-1 border-t border-gray-200">
                         <span>COD to collect on delivery</span>
-                        <span>{noCodPartner ? "None — no COD" : `Rs. ${codAmount.toLocaleString()}`}</span>
+                        <span>{`Rs. ${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
                       </div>
-                      {noCodPartner && (
-                        <p className="text-xs text-gray-500">
-                          {selectedPartner?.name} takes no COD — nothing is collected at the door.
-                          {unpaidNoCod > 0 ? ` Rs. ${unpaidNoCod.toLocaleString()} stays unpaid on their balance.` : ""}
-                        </p>
-                      )}
+                      {noCodPartner && unpaidNoCod > 0 && <p className="text-xs text-gray-500">{`Rs. ${unpaidNoCod.toLocaleString()} stays unpaid on their balance.`}</p>}
                     </div>
                   </>
                 ) : (
@@ -2829,7 +2824,7 @@ export default function PosPage() {
                         : "Credit"
                       : saleType === "online"
                       ? noCodPartner
-                        ? `Settled with us directly — ${selectedPartner?.name} takes no COD${unpaidNoCod > 0 ? `, Rs. ${unpaidNoCod.toLocaleString()} stays unpaid` : ""}`
+                        ? `Settled with us directly${unpaidNoCod > 0 ? ` — Rs. ${unpaidNoCod.toLocaleString()} stays unpaid` : ""}`
                         : advanceAmount > 0
                         ? codAmount > 0
                           ? `Partial payment (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""}) + rest on delivery`
@@ -2903,7 +2898,7 @@ export default function PosPage() {
                     </div>
                     <div className="flex justify-between text-sm font-semibold">
                       <span>COD to collect</span>
-                      <span>{noCodPartner ? "None — no COD" : `Rs. ${codAmount.toLocaleString()}`}</span>
+                      <span>{`Rs. ${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
                     </div>
                   </>
                 )}

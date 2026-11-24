@@ -1,6 +1,6 @@
 import { Check, X } from "lucide-react";
 import { Sale, SalePaymentEntry } from "../lib/types";
-import { courierTrackingUrl } from "../lib/delivery";
+import { courierTrackingUrl, useDeliveryPartners } from "../lib/delivery";
 import { whenLabel } from "../lib/whenLabel";
 import { Card } from "./ui";
 
@@ -84,6 +84,7 @@ function entryLabel(p: SalePaymentEntry): string {
 }
 
 export default function SaleProgress({ sale }: { sale: Sale }) {
+  useDeliveryPartners(); // loads the courier list, so the tracking link below exists even when this page is opened first
   const stages = steps(sale);
   const payments = sale.payments ?? [];
   const net = payments.reduce((sum, p) => sum + (p.type === "income" ? p.amount : -p.amount), 0);

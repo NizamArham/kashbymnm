@@ -83,7 +83,7 @@ export default function DeliveryChargeModal({
         </>
       }
     >
-      <p className="mb-3 text-xs text-gray-500">{noCod ? `${name} takes no COD — nothing is collected at the door.` : `Enter what ${name} charges.`}</p>
+      <p className="mb-3 text-xs text-gray-500">{`Enter what ${name} charges.`}</p>
       <FormGroup>
         <Label>Who pays for the delivery?</Label>
         <div className="grid grid-cols-2 gap-1.5">

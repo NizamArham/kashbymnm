@@ -504,7 +504,6 @@ function layoutReturnWaybill(doc: jsPDF, data: WaybillLabelData, items: Exchange
 
   const waybill = data.trackingNumber;
   const rowH = textBlock(doc, draw, at(), "EXCHANGE RETURN", { size: 11.5, style: "bold" });
-  if (draw) textBlock(doc, true, at(), "No COD", { size: 11.5, style: "bold", align: "right" });
   y += rowH + 1.2;
   y += textBlock(doc, draw, at(), `Ref: ${data.orderRef}`, { size: 10.5, style: "bold" }) + 1.2;
   const listed = items.slice(0, MAX_LISTED).map((i) => `${i.title}${i.variant ? ` (${i.variant})` : ""}`);

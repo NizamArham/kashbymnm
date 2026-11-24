@@ -112,8 +112,8 @@ function partnerLabel(d: Delivery): string {
 // (and so what's collected on delivery) isn't known yet.
 // The same goes for a parcel going abroad that is waiting for its delivery charge.
 function CodCell({ delivery, awaitingFare }: { delivery: Delivery; awaitingFare: boolean }) {
-  // A courier that takes no COD (EMS) collects nothing at the door, whatever the order is worth.
-  if (partnerTakesNoCod(findPartner(delivery.delivery_partner))) return <Badge label="No COD" tone="neutral" />;
+  // A courier that takes no COD (EMS) collects nothing at the door, whatever the order is worth: shown as zero.
+  if (partnerTakesNoCod(findPartner(delivery.delivery_partner))) return <span className="whitespace-nowrap text-gray-500">{money(0)}</span>;
   const waitingFor = awaitingFare ? "fare" : isAwaitingCharge(delivery) ? "charge" : null;
   if (delivery.cod_amount > 0) {
     return (
@@ -213,12 +213,12 @@ function ExchangeFlag({ d }: { d: Delivery }) {
   );
 }
 
-// A small tag next to the invoice when the parcel is going abroad.
+// A small tag next to the invoice when the parcel is going abroad: just the country ("Pakistan"), or "Overseas" when none is saved.
 function InternationalTag({ d }: { d: Delivery }) {
   if (!d.is_international) return null;
   return (
     <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
-      <Badge label={d.country ? `International · ${d.country}` : "International"} tone="neutral" />
+      <Badge label={d.country?.trim() || "Overseas"} tone="neutral" />
       {isAwaitingCharge(d) && <Badge label="Charge to add" tone="warning" />}
     </span>
   );
@@ -314,17 +314,14 @@ function ExpandedDetail({ d, onReload, onNotDelivered }: { d: Delivery; onReload
       <div>
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2.5">Items</p>
         {d.items && d.items.length > 0 ? (
-          <div className="divide-y divide-gray-100 text-sm">
-            {d.items.map((it) => (
-              <div key={it.id} className="flex items-baseline gap-3 py-2 first:pt-0">
-                <span className="text-gray-700">
-                  {it.quantity}× {it.product_title}
-                  {(it.size || it.color) && (
-                    <span className="text-gray-500"> ({[it.size, it.color].filter(Boolean).join(", ")})</span>
-                  )}
-                </span>
-                <span className="text-gray-900 font-medium flex-shrink-0 ml-auto">{money(it.line_total)}</span>
-              </div>
+          // One line per product with how many, not a line per piece with its size, colour and price.
+          <div className="space-y-1.5 text-sm">
+            {Array.from(
+              d.items.reduce((totals, it) => totals.set(it.product_title ?? "Item", (totals.get(it.product_title ?? "Item") ?? 0) + it.quantity), new Map<string, number>())
+            ).map(([name, quantity]) => (
+              <p key={name} className="text-gray-700">
+                {name} <span className="text-gray-500">×{quantity}</span>
+              </p>
             ))}
           </div>
         ) : (
