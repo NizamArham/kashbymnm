@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   ChevronDown,
@@ -8,26 +8,14 @@ import {
   RefreshCw,
   Search,
   X,
-  MoreVertical,
-  Download,
-  FileText,
-  AlertTriangle,
-  Receipt,
-  BarChart3,
   Eye,
   EyeOff,
-  Info,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { api, ApiRequestError } from "../lib/api";
 import { InventoryUnit } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
-import ProductSalesModal from "../components/ProductSalesModal";
-import ProductAnalyticsModal from "../components/ProductAnalyticsModal";
-import ProductDetailsModal from "../components/ProductDetailsModal";
-import { openProductInInventory } from "../lib/productView";
-import ProductViewTabs, { PRODUCT_POPUP, type ProductView } from "../components/ProductViewTabs";
 import ProductsViewToggle from "../components/ProductsViewToggle";
+import { useProductViews } from "../components/ProductViews";
 import {
   buildCategoryTree,
   buildGenderCategoryTree,
@@ -38,8 +26,7 @@ import {
 import { groupByProduct, summarizeProductVariants } from "../lib/sizeSort";
 import { createProductSearchIndex, searchProductUnits } from "../lib/productSearch";
 import { GenderNavTabs, GenderNavPanel, GenderNavItem } from "../components/GenderNav";
-import { Button, Card, Input, ErrorText, EmptyState, Modal, Table, Th, Td, Badge, inventoryStatusTone, RowCard, RowCardStats, RowCardStat, ActionMenu, PageHeader } from "../components/ui";
-import { downloadTabularReport, buildReportFilename, todayLongDate, type ReportCellStyle, type ReportRow } from "../lib/reportPdf";
+import { Card, Input, ErrorText, EmptyState, Table, Th, Td, Badge, inventoryStatusTone, RowCard, RowCardStats, RowCardStat, ActionMenu, PageHeader } from "../components/ui";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { readMemory, useRemembered, useRememberedScroll, writeMemory } from "../lib/viewMemory";
 import { FilterBreadcrumb } from "../components/FilterBreadcrumb";
@@ -56,181 +43,6 @@ type SortDir = "asc" | "desc";
 
 const summarizeVariants = summarizeProductVariants<InventoryUnit>;
 const ALL = "__all__";
-
-// The colour × size grid of a product's stock, with row/column totals — one calculation for both the PDF and the preview next to it.
-function buildStockMatrix(rows: { size: string; color: string; qty: number }[]) {
-  const sizes = Array.from(new Set(rows.map((r) => r.size))).sort((a, b) => {
-    const [aw, ai] = a.split("/").map((n) => parseInt(n, 10));
-    const [bw, bi] = b.split("/").map((n) => parseInt(n, 10));
-    if (!isNaN(aw) && !isNaN(bw) && aw !== bw) return aw - bw;
-    if (!isNaN(ai) && !isNaN(bi) && ai !== bi) return ai - bi;
-    return a.localeCompare(b);
-  });
-
-  const colors = Array.from(new Set(rows.map((r) => r.color))).sort((a, b) =>
-    a.localeCompare(b)
-  );
-
-  const grid: Record<string, Record<string, number>> = {};
-  for (const c of colors) {
-    grid[c] = {};
-    for (const s of sizes) grid[c][s] = 0;
-  }
-  for (const r of rows) {
-    grid[r.color][r.size] = (grid[r.color][r.size] ?? 0) + r.qty;
-  }
-
-  const sizeTotals: Record<string, number> = {};
-  for (const s of sizes) {
-    sizeTotals[s] = colors.reduce((sum, c) => sum + grid[c][s], 0);
-  }
-  const grandTotal = Object.values(sizeTotals).reduce((a, b) => a + b, 0);
-  return { sizes, colors, grid, sizeTotals, grandTotal };
-}
-
-// ---------------------------------------------------------------------------
-// Product download modal — matrix report (Color × Size)
-// ---------------------------------------------------------------------------
-function ProductDownloadModal({
-  title,
-  rows,
-  onClose,
-  tabs,
-}: {
-  title: string;
-  rows: { size: string; color: string; qty: number; sku: string; barcode: string; supplier: string; status: string }[];
-  onClose: () => void;
-  tabs?: ReactNode;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const matrix = useMemo(() => buildStockMatrix(rows), [rows]);
-
-  function handleDownloadA4() {
-    try {
-      const { sizes, colors, grid, sizeTotals, grandTotal } = buildStockMatrix(rows);
-
-      // An empty cell reads as a light "-" rather than a 0, so the pieces
-      // that actually exist stand out in the grid.
-      const dimDash: ReportCellStyle = { color: 185 };
-      const qtyCell = (n: number) => (n === 0 ? "-" : String(n));
-      const withDashStyles = (cells: string[], base?: ReportCellStyle): ReportRow["styles"] =>
-        cells.map((t) => (t === "-" ? { ...base, ...dimDash } : base));
-
-      const pdfRows: ReportRow[] = colors.map((c) => {
-        const rowTotal = sizes.reduce((sum, s) => sum + grid[c][s], 0);
-        const cells = [c, ...sizes.map((s) => qtyCell(grid[c][s])), qtyCell(rowTotal)];
-        return { cells, styles: withDashStyles(cells) };
-      });
-
-      const totalCells = ["TOTAL", ...sizes.map((s) => qtyCell(sizeTotals[s])), qtyCell(grandTotal)];
-      pdfRows.push({ cells: totalCells, styles: withDashStyles(totalCells, { bold: true }) });
-
-      const longestColor = Math.max(...colors.map((c) => c.length), 6);
-      const colorColWidth = Math.min(180, Math.max(80, longestColor * 6));
-
-      downloadTabularReport({
-        headerLabel: "M&M Clothing — Stock Breakdown",
-        headerFields: [
-          { label: "Product", value: title },
-          { label: "Generated", value: todayLongDate() },
-        ],
-        rangeLabel: title,
-        orientation: "landscape",
-        // A size like "28/29 SLIM" stacks onto two lines in its header; if
-        // there are more sizes than fit across one page the table carries
-        // on in further parts, repeating Color and TOTAL on each.
-        columns: [
-          { label: "Color", width: colorColWidth },
-          ...sizes.map((s) => ({ label: s.replace(" ", "\n"), width: 52, align: "center" as const })),
-          { label: "TOTAL", width: 52, align: "center" as const },
-        ],
-        pinEndColumns: 1,
-        fillWidth: true,
-        splitNote: "TOTAL is the whole row, across all sizes",
-        rows: pdfRows,
-        totalSummary: {
-          label: "Grand total",
-          amount: String(grandTotal),
-          note: `${colors.length} color${colors.length !== 1 ? "s" : ""} · ${sizes.length} size${sizes.length !== 1 ? "s" : ""}`,
-        },
-        filename: buildReportFilename("Stock", title.replace(/[^\w]+/g, "-")),
-      });
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate report");
-    }
-  }
-
-  return (
-    <Modal size={PRODUCT_POPUP.size} height={PRODUCT_POPUP.height} tabs={tabs} onClose={onClose} title="Download report" subtitle={title} footer={<Button onClick={onClose}>Close</Button>}>
-      <div className="space-y-5">
-        <button
-          onClick={handleDownloadA4}
-          className="w-full max-w-sm flex items-center gap-3 px-4 py-3 border border-gray-200 rounded-xl hover:border-black hover:shadow-sm transition text-left"
-        >
-          <div className="w-9 h-9 bg-gray-100 rounded-lg flex items-center justify-center flex-shrink-0">
-            <FileText size={16} className="text-gray-700" />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-gray-900">Stock Breakdown (PDF)</p>
-            <p className="text-xs text-gray-500">Color × Size matrix with totals</p>
-          </div>
-        </button>
-
-        {error && (
-          <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-800">{error}</p>
-          </div>
-        )}
-
-        {/* What the PDF will contain, so the numbers can be checked before downloading */}
-        <div>
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">In the report</p>
-          {matrix.colors.length === 0 ? (
-            <p className="text-sm text-gray-500">No stock to report.</p>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Color</Th>
-                  {matrix.sizes.map((sz) => (
-                    <Th key={sz} className="text-center whitespace-nowrap">
-                      {sz}
-                    </Th>
-                  ))}
-                  <Th className="text-center">Total</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {matrix.colors.map((c) => (
-                  <tr key={c}>
-                    <Td className="whitespace-nowrap font-medium">{c}</Td>
-                    {matrix.sizes.map((sz) => (
-                      <Td key={sz} className={`text-center tabular-nums ${matrix.grid[c][sz] === 0 ? "text-gray-300" : ""}`}>
-                        {matrix.grid[c][sz] === 0 ? "-" : matrix.grid[c][sz]}
-                      </Td>
-                    ))}
-                    <Td className="text-center tabular-nums font-medium">{matrix.sizes.reduce((sum, sz) => sum + matrix.grid[c][sz], 0)}</Td>
-                  </tr>
-                ))}
-                <tr className="bg-gray-50">
-                  <Td className="font-medium">Total</Td>
-                  {matrix.sizes.map((sz) => (
-                    <Td key={sz} className="text-center tabular-nums font-medium">
-                      {matrix.sizeTotals[sz]}
-                    </Td>
-                  ))}
-                  <Td className="text-center tabular-nums font-medium">{matrix.grandTotal}</Td>
-                </tr>
-              </tbody>
-            </Table>
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
 
 const rupees = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
 
@@ -316,18 +128,12 @@ export default function InventoryCategoriesPage() {
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   // ---- Per-row menu + download modal ----
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const [downloadTarget, setDownloadTarget] = useState<{ productId: number; title: string; rows: any[] } | null>(null);
   // Admin only: the product whose sold-invoices list is open.
   const { user } = useAuth();
+  const views = useProductViews();
   const isAdmin = user?.role === "admin";
-  const [salesFor, setSalesFor] = useState<{ id: number; title: string } | null>(null);
-  const [analyticsFor, setAnalyticsFor] = useState<{ id: number; title: string } | null>(null);
-  const [detailsFor, setDetailsFor] = useState<{ id: number; title: string } | null>(null);
-  const navigate = useNavigate();
   // The money figures stay out of sight until asked for (anyone glancing at the screen shouldn't see them); not remembered between visits.
   const [showStockValue, setShowStockValue] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -398,14 +204,11 @@ export default function InventoryCategoriesPage() {
   }, [selectedFilter, appliedQuery, sortKey, sortDir]);
   useRememberedScroll("inventory", !loading);
 
-  // ---- Click outside closes dropdown + row menu ----
+  // ---- Click outside closes the search dropdown ----
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setSearchFocused(false);
-      }
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -641,38 +444,6 @@ export default function InventoryCategoriesPage() {
   }
   function isBarcodeRange(range: string): boolean {
     return /[-–]/.test(range);
-  }
-
-  function buildDownloadRows(group: (typeof groups)[number]) {
-    const variants = summarizeVariants(group.units);
-    return variants.map((v) => ({
-      size: v.size,
-      color: v.color,
-      qty: v.count,
-      sku: v.skuSample,
-      barcode: v.barcodeRange,
-      supplier: v.batchSupplierCode ?? "—",
-      status: v.status,
-    }));
-  }
-
-  // The "⋮" menu's three views share one popup frame; the strip across its top moves between them without closing.
-  function showProductView(view: ProductView, id: number, title: string) {
-    setSalesFor(null);
-    setAnalyticsFor(null);
-    setDetailsFor(null);
-    setDownloadTarget(null);
-    if (view === "sales") setSalesFor({ id, title });
-    else if (view === "analytics") setAnalyticsFor({ id, title });
-    else if (view === "details") setDetailsFor({ id, title });
-    else {
-      const group = groups.find((g) => g.product_id === id);
-      if (group) setDownloadTarget({ productId: id, title, rows: buildDownloadRows(group) });
-    }
-  }
-  // Only an admin has more than one view (invoices and analytics are admin-only), so a cashier gets no strip.
-  function productTabs(view: ProductView, id: number, title: string) {
-    return isAdmin ? <ProductViewTabs current={view} onSelect={(v) => showProductView(v, id, title)} /> : undefined;
   }
 
   return (
@@ -1049,80 +820,7 @@ export default function InventoryCategoriesPage() {
                         </Td>
 
                         <Td className="text-right">
-                          <div
-                            className="relative inline-block"
-                            ref={openMenuId === group.product_id ? menuRef : undefined}
-                          >
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenMenuId(
-                                  openMenuId === group.product_id ? null : group.product_id
-                                );
-                              }}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition"
-                              title="Actions"
-                            >
-                              <MoreVertical size={16} />
-                            </button>
-                            {openMenuId === group.product_id && (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className="absolute right-0 z-20 mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg py-1"
-                              >
-                                <button
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setDownloadTarget({
-                                      productId: group.product_id,
-                                      title: group.product_title,
-                                      rows: buildDownloadRows(group),
-                                    });
-                                  }}
-                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
-                                >
-                                  <Download size={14} />
-                                  Download report
-                                </button>
-                                {isAdmin && (
-                                  <button
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setSalesFor({ id: group.product_id, title: group.product_title });
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
-                                  >
-                                    <Receipt size={14} />
-                                    Sold invoices
-                                  </button>
-                                )}
-                                {isAdmin && (
-                                  <button
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setAnalyticsFor({ id: group.product_id, title: group.product_title });
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
-                                  >
-                                    <BarChart3 size={14} />
-                                    Analytics
-                                  </button>
-                                )}
-                                {isAdmin && (
-                                  <button
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setDetailsFor({ id: group.product_id, title: group.product_title });
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
-                                  >
-                                    <Info size={14} />
-                                    Details
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
+                          <ActionMenu items={views.menuItems({ id: group.product_id, title: group.product_title })} />
                         </Td>
                       </tr>
 
@@ -1239,14 +937,7 @@ export default function InventoryCategoriesPage() {
                         {(subCategory || group.brand) && <p className="mt-0.5 text-xs text-gray-500">{[subCategory, group.brand].filter(Boolean).join(" · ")}</p>}
                       </div>
                       <div className="flex flex-shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                        <ActionMenu
-                          items={[
-                            { label: "Download report", icon: <Download size={14} />, onClick: () => setDownloadTarget({ productId: group.product_id, title: group.product_title, rows: buildDownloadRows(group) }) },
-                            ...(isAdmin ? [{ label: "Sold invoices", icon: <Receipt size={14} />, onClick: () => setSalesFor({ id: group.product_id, title: group.product_title }) }] : []),
-                            ...(isAdmin ? [{ label: "Analytics", icon: <BarChart3 size={14} />, onClick: () => setAnalyticsFor({ id: group.product_id, title: group.product_title }) }] : []),
-                            ...(isAdmin ? [{ label: "Details", icon: <Info size={14} />, onClick: () => setDetailsFor({ id: group.product_id, title: group.product_title }) }] : []),
-                          ]}
-                        />
+                        <ActionMenu items={views.menuItems({ id: group.product_id, title: group.product_title })} />
                         {isExpanded ? <ChevronDown size={16} className="text-gray-400" /> : <ChevronRight size={16} className="text-gray-300" />}
                       </div>
                     </div>
@@ -1309,27 +1000,7 @@ export default function InventoryCategoriesPage() {
         </div>
       )}
 
-      {salesFor && <ProductSalesModal productId={salesFor.id} productTitle={salesFor.title} tabs={productTabs("sales", salesFor.id, salesFor.title)} onClose={() => setSalesFor(null)} />}
-      {analyticsFor && <ProductAnalyticsModal productId={analyticsFor.id} productTitle={analyticsFor.title} tabs={productTabs("analytics", analyticsFor.id, analyticsFor.title)} onClose={() => setAnalyticsFor(null)} />}
-      {detailsFor && (
-        <ProductDetailsModal
-          productId={detailsFor.id}
-          productTitle={detailsFor.title}
-          tabs={productTabs("details", detailsFor.id, detailsFor.title)}
-          onEdit={() => openProductInInventory(navigate, detailsFor.id, "details")}
-          onClose={() => setDetailsFor(null)}
-        />
-      )}
-
-      {/* ---------- Product download modal ---------- */}
-      {downloadTarget && (
-        <ProductDownloadModal
-          title={downloadTarget.title}
-          rows={downloadTarget.rows}
-          tabs={productTabs("report", downloadTarget.productId, downloadTarget.title)}
-          onClose={() => setDownloadTarget(null)}
-        />
-      )}
+      {views.modal}
     </div>
   );
 }

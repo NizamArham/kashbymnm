@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageLoader } from "../components/Loader";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Boxes, Package, Receipt, SquarePen } from "lucide-react";
+import { ArrowLeft, Package } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { InventoryUnit, Product } from "../lib/types";
 import { PageHeader, Card, ErrorText, ActionMenu } from "../components/ui";
-import ProductSalesModal from "../components/ProductSalesModal";
+import { useProductViews } from "../components/ProductViews";
 import { useAuth } from "../context/AuthContext";
 import { compareSizes } from "../lib/sizeSort";
-import { openProductInInventory } from "../lib/productView";
 import { formatDate } from "../lib/dates";
 
 // What the sold-invoices lookup tells us at a glance (the full list is in the popup).
@@ -30,7 +29,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<Product | null>(null);
   const [units, setUnits] = useState<InventoryUnit[] | null>(null);
   const [sold, setSold] = useState<SoldSummary | null>(null);
-  const [showInvoices, setShowInvoices] = useState(false);
+  const views = useProductViews();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,17 +115,7 @@ export default function ProductDetailPage() {
           <PageHeader
             title={product.product_title}
             subtitle={[product.brand, product.category].filter(Boolean).join(" · ")}
-            action={
-              isAdmin && (
-                <ActionMenu
-                  items={[
-                    { label: "Sold invoices", icon: <Receipt size={14} />, onClick: () => setShowInvoices(true) },
-                    { label: "Restock", icon: <Boxes size={14} />, onClick: () => openProductInInventory(navigate, product.id, "restock") },
-                    { label: "Edit details", icon: <SquarePen size={14} />, onClick: () => openProductInInventory(navigate, product.id, "details") },
-                  ]}
-                />
-              )
-            }
+            action={<ActionMenu items={views.menuItems({ id: product.id, title: product.product_title })} />}
           />
 
           <Card>
@@ -222,7 +211,7 @@ export default function ProductDetailPage() {
             </Card>
           )}
 
-          {showInvoices && <ProductSalesModal productId={product.id} productTitle={product.product_title} onClose={() => setShowInvoices(false)} />}
+          {views.modal}
         </>
       ) : (
         !error && (

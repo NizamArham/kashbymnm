@@ -112,6 +112,83 @@ productsRouter.get(
   })
 );
 
+// Pieces of a product that are gone from stock without being sold on an invoice, grouped by why: taken out (damaged, gifted, lost,
+// stolen, staff use, sent back to the supplier...), or a returned piece that came back damaged. Each group carries the reason, the
+// note that was typed with it, the day it happened when the system recorded one, and the colour / size of every piece. Also the
+// pieces marked sold that have no invoice behind them. Same rule as Analytics: a borrowed piece that was never ours is left out.
+function productRemovals(productId: number) {
+  const gone = db
+    .prepare(
+      `SELECT i.id, i.status, i.removal_reason, i.removal_note, i.size, i.color,
+              (SELECT substr(created_at, 1, 10) FROM audit_log WHERE action = 'inventory_remove' AND entity_type = 'inventory' AND entity_id = i.id ORDER BY id DESC LIMIT 1) AS unit_day,
+              (SELECT substr(r.return_date, 1, 10) FROM returns r JOIN sale_items si ON si.id = r.sale_item_id WHERE si.inventory_id = i.id ORDER BY r.id DESC LIMIT 1) AS return_day,
+              (SELECT s.invoice FROM returns r JOIN sale_items si ON si.id = r.sale_item_id JOIN sales s ON s.id = si.sale_id WHERE si.inventory_id = i.id ORDER BY r.id DESC LIMIT 1) AS return_invoice
+       FROM inventory i
+       WHERE i.product_id = ? AND i.status IN ('damaged', 'gifted', 'stolen', 'lost', 'removed')
+         AND NOT (i.manual_pending_line_id IS NOT NULL AND i.status = 'removed')`
+    )
+    .all(productId) as {
+    id: number;
+    status: string;
+    removal_reason: string | null;
+    removal_note: string | null;
+    size: string | null;
+    color: string | null;
+    unit_day: string | null;
+    return_day: string | null;
+    return_invoice: string | null;
+  }[];
+
+  // A bulk removal done by a script has one record for the whole product, not one per piece; use its day when there is exactly one.
+  const bulk = db
+    .prepare(
+      `SELECT substr(created_at, 1, 10) AS day FROM audit_log
+       WHERE action = 'inventory_remove' AND entity_type = 'product' AND entity_id = ? AND description LIKE 'Removed % units of %'`
+    )
+    .all(productId) as { day: string }[];
+  const bulkDay = bulk.length === 1 ? bulk[0].day : null;
+
+  const tally = (units: { size: string | null; color: string | null }[]) => {
+    const m = new Map<string, { color: string | null; size: string | null; pieces: number }>();
+    for (const u of units) {
+      const k = `${u.color ?? ""}|${u.size ?? ""}`;
+      const g = m.get(k) ?? { color: u.color, size: u.size, pieces: 0 };
+      g.pieces += 1;
+      m.set(k, g);
+    }
+    return [...m.values()].sort((a, b) => (a.color ?? "").localeCompare(b.color ?? "") || (a.size ?? "").localeCompare(b.size ?? "", undefined, { numeric: true }));
+  };
+
+  const groups = new Map<string, { reason: string; note: string | null; day: string | null; units: typeof gone }>();
+  for (const u of gone) {
+    const returnedDamaged = u.status === "damaged" && !u.removal_reason && u.return_day;
+    const reason = u.removal_reason ?? (returnedDamaged ? "Returned damaged" : "Removed");
+    const note = u.removal_note || (returnedDamaged && u.return_invoice ? `Invoice ${u.return_invoice}` : null);
+    const day = u.unit_day ?? (returnedDamaged ? u.return_day : bulkDay);
+    const key = [reason, note ?? "", day ?? ""].join("|");
+    const g = groups.get(key) ?? { reason, note, day, units: [] };
+    g.units.push(u);
+    groups.set(key, g);
+  }
+  const removed = [...groups.values()]
+    .map((g) => ({ reason: g.reason, note: g.note, day: g.day, pieces: g.units.length, items: tally(g.units) }))
+    .sort((a, b) => b.pieces - a.pieces);
+
+  const noInvoice = db
+    .prepare(
+      `SELECT i.size, i.color FROM inventory i
+       WHERE i.product_id = ? AND i.status = 'sold'
+         AND NOT EXISTS (
+           SELECT 1 FROM sale_items si JOIN sales s ON s.id = si.sale_id
+           WHERE si.inventory_id = i.id AND s.is_voided = 0 AND s.status <> 'quotation'
+             AND NOT EXISTS (SELECT 1 FROM returns r WHERE r.sale_item_id = si.id)
+         )`
+    )
+    .all(productId) as { size: string | null; color: string | null }[];
+
+  return { removed, no_invoice: { pieces: noInvoice.length, items: tally(noInvoice) } };
+}
+
 // GET /api/products/:id/sales — admin-only. Every piece of this product that
 // has been sold, newest first: the invoice and date it went out on, which
 // size/colour, who bought it and what that piece sold for. A voided sale or a
@@ -143,11 +220,20 @@ productsRouter.get(
       .all(product.id) as { quantity: number; line_total: number; is_voided: number; is_returned: number }[];
 
     const live = rows.filter((r) => !r.is_voided && !r.is_returned);
+    // The whole story in four numbers (same counting as Details and Analytics), then where the pieces that aren't sold went.
+    const a = productAnalytics(product.id);
     res.json({
       product,
       rows,
       pieces: live.reduce((sum, r) => sum + r.quantity, 0),
       amount: live.reduce((sum, r) => sum + r.line_total, 0),
+      stock: {
+        bought: a.pieces_bought,
+        sold: a.pieces_sold + a.sold_no_invoice.pieces,
+        removed: a.written_off.pieces + a.sent_back.pieces + a.taken_out.pieces,
+        left: a.on_shelf.pieces,
+      },
+      ...productRemovals(product.id),
     });
   })
 );

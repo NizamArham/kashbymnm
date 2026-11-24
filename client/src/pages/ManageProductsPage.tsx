@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, Fragment, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, ChevronDown, ChevronRight, Plus, X, Pencil, MinusCircle, CheckCircle, Search, Trash2, Settings, Receipt, RefreshCw, Loader2, Boxes, SquarePen } from "lucide-react";
+import { Package, ChevronDown, ChevronRight, Plus, X, Pencil, MinusCircle, CheckCircle, Search, Trash2, Settings, RefreshCw, Loader2 } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { Product, InventoryUnit, Supplier, RemovalReason, Purchase, Category, SubCategory } from "../lib/types";
 import { compareSizes } from "../lib/sizeSort";
@@ -32,18 +32,22 @@ import {
   HelpHint,
   Modal,
   ActionMenu,
+  TabToggle,
   RowCard,
   RowCardStats,
   RowCardStat,
   MoneyInput,
   PageHeader,
 } from "../components/ui";
-import ProductSalesModal from "../components/ProductSalesModal";
+import { useProductViews } from "../components/ProductViews";
 import ProductsViewToggle from "../components/ProductsViewToggle";
 import { useConfirm } from "../components/Feedback";
 import { FilterBreadcrumb } from "../components/FilterBreadcrumb";
 
 const LOW_STOCK_THRESHOLD = 5;
+// The list is split into three tabs by how much is left: plenty, running low (fewer than the threshold), or none. A product is in exactly one.
+type StockTab = "available" | "low" | "out";
+const stockTabOf = (p: { qty: number }): StockTab => (p.qty === 0 ? "out" : p.qty < LOW_STOCK_THRESHOLD ? "low" : "available");
 const removalReasons: RemovalReason[] = ["Damaged", "Gifted", "Staff Use", "Stolen", "Lost", "Other"];
 
 type ExpandedTab = "stock" | "restock" | "details";
@@ -557,6 +561,7 @@ export default function ManageProductsPage() {
   // Browsing — the same Men / Women / Kids tabs, category panel and brand filter as Stocks.
   const [activeGender, setActiveGender] = useRemembered<ProductGender | null>("products.g", null);
   const [selectedFilter, setSelectedFilter] = useRemembered<SelectedFilter>("products.f", {});
+  const [stockTab, setStockTab] = useRemembered<StockTab>("products.stock", "available");
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [inventoryByProduct, setInventoryByProduct] = useState<Record<number, InventoryUnit[]>>({});
@@ -564,7 +569,7 @@ export default function ManageProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // The product whose sold-invoices list is open (the row's three-dot menu).
-  const [salesFor, setSalesFor] = useState<{ id: number; title: string } | null>(null);
+  const views = useProductViews();
   const [expandedTab, setExpandedTab] = useState<ExpandedTab>("stock");
 
   const [editForm, setEditForm] = useState({
@@ -680,6 +685,7 @@ export default function ManageProductsPage() {
     if (loading || viewReady) return;
     const p = leftOpen.current.id !== null ? products.find((x) => x.id === leftOpen.current.id) : undefined;
     if (p) {
+      setStockTab(stockTabOf(p)); // it may be out of stock or low, which is a different tab from the one last used
       const tab = leftOpen.current.tab;
       if (tab === "details") {
         toggleExpand(p);
@@ -705,6 +711,17 @@ export default function ManageProductsPage() {
     writeMemory("products.tab", expandedId === null ? null : expandedTab);
   }, [viewReady, expandedId, expandedTab]);
   useRememberedScroll("products", viewReady);
+  // Restocking an out-of-stock product moves it to another tab: stay with it instead of letting the open panel vanish.
+  useEffect(() => {
+    if (!viewReady || expandedId === null) return;
+    const open = products.find((x) => x.id === expandedId);
+    if (open && stockTabOf(open) !== stockTab) setStockTab(stockTabOf(open));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, expandedId, viewReady]);
+  function pickStockTab(next: StockTab) {
+    setStockTab(next);
+    setExpandedId(null);
+  }
 
   function toggleExpand(p: Product) {
     if (expandedId === p.id) {
@@ -936,7 +953,8 @@ export default function ManageProductsPage() {
     setHoveredNav(null);
   }
 
-  const filteredProducts = products.filter((p) => {
+  // Everything that fits the search and filters; the tab then narrows it, and the tab counts are taken from this.
+  const matchingProducts = products.filter((p) => {
     const parts = splitCategoryWithGender(p.category);
     if (selectedFilter.gender && parts.gender !== selectedFilter.gender) return false;
     if (selectedFilter.category && parts.category !== selectedFilter.category) return false;
@@ -950,6 +968,10 @@ export default function ManageProductsPage() {
       (p.category ?? "").toLowerCase().includes(q)
     );
   });
+
+  const tabCounts = { available: 0, low: 0, out: 0 };
+  for (const p of matchingProducts) tabCounts[stockTabOf(p)] += 1;
+  const filteredProducts = matchingProducts.filter((p) => stockTabOf(p) === stockTab);
 
   const { sorted: sortedProducts, sortKey, sortDir, toggleSort } = useSortableData<Product, ProductSortKey>(
     filteredProducts,
@@ -1558,6 +1580,18 @@ export default function ManageProductsPage() {
         <EmptyState icon={Package} title="No products yet" subtitle="Add one to get started" actions={[{ label: "Add product", primary: true, onClick: () => navigate("/products/add") }]} />
       ) : (
         <Card flatOnPhone className="lg:p-0 lg:overflow-clip">
+          <div className="px-1 pt-3.5 lg:px-5">
+            <TabToggle
+              stretch
+              value={stockTab}
+              onChange={pickStockTab}
+              options={[
+                { value: "available", label: "Available", count: tabCounts.available },
+                { value: "low", label: "Low", count: tabCounts.low },
+                { value: "out", label: "Out of stock", count: tabCounts.out },
+              ]}
+            />
+          </div>
           <div className="px-1 lg:px-5 py-3.5 lg:border-b lg:border-gray-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="text-sm text-gray-500 truncate">
               {/* A step back keeps the brand filter — it has its own chip with an ✕. */}
@@ -1608,8 +1642,8 @@ export default function ManageProductsPage() {
           {filteredProducts.length === 0 ? (
             <EmptyState
               icon={Search}
-              title="No products match"
-              subtitle={searchQuery.trim() ? `Nothing found for "${searchQuery}"` : "Nothing in this selection"}
+              title={searchQuery.trim() ? "No products match" : stockTab === "out" ? "Nothing is out of stock" : stockTab === "low" ? "Nothing is running low" : "No products match"}
+              subtitle={searchQuery.trim() ? `Nothing found for "${searchQuery}"` : stockTab === "available" ? "Nothing in this selection" : undefined}
               actions={[searchQuery.trim() ? { label: "Clear search", onClick: () => setSearchQuery("") } : { label: "Show all products", onClick: () => selectGender(ALL) }]}
             />
           ) : (
@@ -1669,13 +1703,7 @@ export default function ManageProductsPage() {
                         </Td>
                         <Td className="text-right tabular-nums">Rs. {p.selling_price.toLocaleString()}</Td>
                         <Td className="text-right">
-                          <ActionMenu
-                            items={[
-                              { label: "Restock", icon: <Boxes size={14} />, onClick: () => manageProduct(p, "restock") },
-                              { label: "Edit details", icon: <SquarePen size={14} />, onClick: () => manageProduct(p, "details") },
-                              { label: "Sold invoices", icon: <Receipt size={14} />, onClick: () => setSalesFor({ id: p.id, title: p.product_title }) },
-                            ]}
-                          />
+                          <ActionMenu items={views.menuItems({ id: p.id, title: p.product_title }, { restock: () => manageProduct(p, "restock"), edit: () => manageProduct(p, "details") })} />
                         </Td>
                       </tr>
 
@@ -1706,13 +1734,7 @@ export default function ManageProductsPage() {
                         {(subCategory || p.brand) && <p className="mt-0.5 text-xs text-gray-500">{[subCategory, p.brand].filter(Boolean).join(" · ")}</p>}
                       </div>
                       <div className="flex flex-shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                        <ActionMenu
-                          items={[
-                            { label: "Restock", icon: <Boxes size={14} />, onClick: () => manageProduct(p, "restock") },
-                            { label: "Edit details", icon: <SquarePen size={14} />, onClick: () => manageProduct(p, "details") },
-                            { label: "Sold invoices", icon: <Receipt size={14} />, onClick: () => setSalesFor({ id: p.id, title: p.product_title }) },
-                          ]}
-                        />
+                        <ActionMenu items={views.menuItems({ id: p.id, title: p.product_title }, { restock: () => manageProduct(p, "restock"), edit: () => manageProduct(p, "details") })} />
                         {isExpanded ? <ChevronDown size={16} className="text-gray-400" /> : <ChevronRight size={16} className="text-gray-300" />}
                       </div>
                     </div>
@@ -1742,7 +1764,7 @@ export default function ManageProductsPage() {
           </Card>
       )}
 
-      {salesFor && <ProductSalesModal productId={salesFor.id} productTitle={salesFor.title} onClose={() => setSalesFor(null)} />}
+      {views.modal}
 
       {showNewSupplierModal && (
         <NewSupplierModal

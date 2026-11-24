@@ -1117,27 +1117,31 @@ export function deliveryStatusTone(status: string): "success" | "warning" | "dan
   return "neutral";
 }
 
+// stretch: on a phone the options share one row, full width, instead of wrapping onto a second line.
 export function TabToggle<T extends string>({
   value,
   onChange,
   options,
+  stretch,
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; count?: number }[];
+  stretch?: boolean;
 }) {
   return (
-    <div className="inline-flex flex-wrap bg-gray-100 rounded-xl p-1 gap-1">
+    <div className={`bg-gray-100 rounded-xl p-1 gap-1 ${stretch ? "flex w-full sm:inline-flex sm:w-auto sm:flex-wrap" : "inline-flex flex-wrap"}`}>
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
-          className={`px-4 py-1.5 text-sm font-medium rounded-lg transition-all ${
+          className={`py-1.5 text-sm font-medium rounded-lg transition-all ${stretch ? "flex-1 whitespace-nowrap px-2 sm:flex-none sm:px-4" : "px-4"} ${
             value === opt.value ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
           }`}
         >
           {opt.label}
+          {opt.count !== undefined && <span className="ml-1.5 text-xs font-normal tabular-nums text-gray-400">{opt.count.toLocaleString()}</span>}
         </button>
       ))}
     </div>
