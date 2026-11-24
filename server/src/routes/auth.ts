@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "../db/connection";
-import { signToken, requireAuth, requireRole } from "../lib/auth";
+import { startSession, clearSessionCookie, requireAuth, requireRole } from "../lib/auth";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { logAudit } from "../lib/auditLog";
 import { findAdminByPassword } from "../lib/approval";
@@ -67,22 +67,14 @@ authRouter.post(
     const valid = bcrypt.compareSync(data.password, user.password_hash);
     if (!valid) throw new ApiError(401, "Incorrect username or password");
 
-    const token = signToken({
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      name: user.name,
-    });
-
     // Record this login so the person's profile can show a real activity
     // log (when they logged in, and for how long once they log out).
     const loginResult = db.prepare(`INSERT INTO login_activity (user_id) VALUES (?)`).run(user.id);
 
-    res.json({
-      token,
-      login_activity_id: loginResult.lastInsertRowid,
-      user: { id: user.id, username: user.username, role: user.role, name: user.name },
-    });
+    // The browser gets the login as a protected cookie; a script also gets the token (see startSession).
+    res.json(
+      startSession(req, res, { id: user.id, username: user.username, role: user.role, name: user.name }, { login_activity_id: loginResult.lastInsertRowid })
+    );
   })
 );
 
@@ -111,6 +103,7 @@ authRouter.post(
       ).run(req.user!.id);
     }
 
+    clearSessionCookie(req, res);
     res.status(204).send();
   })
 );
@@ -129,7 +122,7 @@ authRouter.post(
 
     const user = { id: me.id, username: me.username, role: "staff" as const, name: me.name, cashier_mode: true };
     if (!req.user!.cashier_mode) logAudit(req.user!, "cashier_mode_on", "staff", me.id, `${me.name ?? me.username} switched to cashier mode`);
-    res.json({ token: signToken(user), user });
+    res.json(startSession(req, res, user));
   })
 );
 
@@ -149,7 +142,7 @@ authRouter.post(
 
     const user = { id: me.id, username: me.username, role: "admin" as const, name: me.name };
     logAudit(req.user!, "cashier_mode_off", "staff", me.id, `${me.name ?? me.username} went back to admin`);
-    res.json({ token: signToken(user), user });
+    res.json(startSession(req, res, user));
   })
 );
 

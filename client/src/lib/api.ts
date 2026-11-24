@@ -1,8 +1,9 @@
 const API_BASE = `http://${window.location.hostname}:4000/api`;
 
-function getToken(): string | null {
-  return localStorage.getItem("mm_token");
-}
+// The login is kept in a protected cookie (HttpOnly) that this page's own code can't read: the browser sends it by itself with
+// `credentials: "include"`. Every request also says it comes from the app (X-MM-Client), which the server requires for anything that
+// changes data — so another website can't make your logged-in browser do something.
+const APP_HEADER = { "X-MM-Client": "web" };
 
 export class ApiRequestError extends Error {
   status: number;
@@ -29,14 +30,13 @@ async function request<T>(
   body?: unknown,
   options?: RequestOptions
 ): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...APP_HEADER };
   if (options?.approval) headers["X-Admin-Approval"] = encodeURIComponent(options.approval);
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
+    credentials: "include",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
@@ -56,9 +56,8 @@ async function request<T>(
     // just wrong credentials, not an expired session, so it must NOT
     // trigger this (a hard redirect here would wipe the page before
     // the login form ever gets to show the error).
-    if (res.status === 401 && path !== "/auth/login") {
-      localStorage.removeItem("mm_token");
-      localStorage.removeItem("mm_user");
+    // (The check on page load, /auth/me, answers 401 simply because nobody is logged in yet — also not a reason to bounce.)
+    if (res.status === 401 && path !== "/auth/login" && path !== "/auth/me") {
       window.location.href = "/login";
     }
     throw new ApiRequestError(res.status, message, data?.code, data?.details);
@@ -79,11 +78,7 @@ export const api = {
 // which would choke on binary content, so this is a separate small path
 // that fetches a blob and triggers a normal browser download.
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(`${API_BASE}${path}`, { headers });
+  const res = await fetch(`${API_BASE}${path}`, { headers: APP_HEADER, credentials: "include" });
   if (!res.ok) {
     let message = `Download failed (${res.status})`;
     try {

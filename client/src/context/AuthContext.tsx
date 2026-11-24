@@ -21,29 +21,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("mm_user");
-    const storedToken = localStorage.getItem("mm_token");
-    if (storedUser && storedToken) {
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
+    // The old way kept the login token (and the user) in the browser's storage, where a script could read it. Remove any left behind.
+    localStorage.removeItem("mm_token");
+    localStorage.removeItem("mm_user");
+    // Who is logged in is the server's to say (the login is a protected cookie this page can't read): ask once on load.
+    let live = true;
+    api
+      .get<AuthUser>("/auth/me")
+      .then((u) => live && setUser(u))
+      .catch(() => live && setUser(null))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
   }, []);
 
   async function login(username: string, password: string) {
-    const result = await api.post<{ token: string; user: AuthUser }>("/auth/login", {
-      username,
-      password,
-    });
-    localStorage.setItem("mm_token", result.token);
-    localStorage.setItem("mm_user", JSON.stringify(result.user));
+    const result = await api.post<{ user: AuthUser }>("/auth/login", { username, password });
     setUser(result.user);
     return result.user;
   }
 
   async function switchSession(path: string, body: unknown) {
-    const result = await api.post<{ token: string; user: AuthUser }>(path, body);
-    localStorage.setItem("mm_token", result.token);
-    localStorage.setItem("mm_user", JSON.stringify(result.user));
+    const result = await api.post<{ user: AuthUser }>(path, body);
     setUser(result.user);
     return result.user;
   }
@@ -52,8 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const exitCashierMode = (password: string) => switchSession("/auth/exit-cashier-mode", { password });
 
   function logout() {
-    localStorage.removeItem("mm_token");
-    localStorage.removeItem("mm_user");
+    // Tell the server, which ends the session and clears the login cookie; the screen doesn't wait for the answer.
+    api.post("/auth/logout", {}).catch(() => {});
     // Where someone was browsing, and an exchange they had open, belong to them — not to whoever logs in next.
     clearViewMemory();
     clearExchangeDraft();

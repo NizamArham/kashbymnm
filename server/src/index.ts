@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
-import cors from "cors";
+import helmet from "helmet";
+import { corsMiddleware, blockForeignWebsites } from "./lib/security";
 import { errorHandler } from "./lib/errors";
 
 import { businessInfoRouter } from "./routes/businessInfo";
@@ -54,7 +55,21 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(cors()); // fine to leave open — this only ever runs on your own machine
+// Security headers on every answer (no sniffing, no framing, no referrer, HTTPS-only hint for when it is hosted...). The API only ever
+// returns data or files, never a page, so its content policy allows nothing to load.
+app.disable("x-powered-by");
+app.use(
+  helmet({
+    contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
+    hsts: { maxAge: 15552000, includeSubDomains: false },
+    crossOriginResourcePolicy: { policy: "same-site" },
+    frameguard: { action: "deny" },
+    referrerPolicy: { policy: "no-referrer" },
+  })
+);
+// Only the shop's own app (and addresses listed in ALLOWED_ORIGINS) may use the system from a web page — see lib/security.ts.
+app.use(corsMiddleware);
+app.use(blockForeignWebsites);
 app.use(express.json());
 
 
