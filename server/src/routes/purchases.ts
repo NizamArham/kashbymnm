@@ -7,6 +7,7 @@ import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { toPayByPurchase, toPayFor } from "../lib/supplierOwing";
 import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
+import { nextBarcodeBatch, normalizeColor, normalizeSize } from "../lib/stockEntry";
 
 export const purchasesRouter = Router();
 
@@ -39,45 +40,6 @@ const purchaseInput = z.object({
   // payment already covers the supplier side of this line.
   fulfills_line_id: z.number().int().positive().optional(),
 });
-
-// Barcodes are generated server-side, continuing from the highest
-// existing barcode in the whole system (barcodes are globally unique, not
-// per-product) — so a restock never restarts at a random, disconnected
-// number, and there's never a race between client-generated codes and
-// what the database actually has.
-const BARCODE_PREFIX = "890";
-
-function nextBarcodeBatch(count: number): string[] {
-  const row = db
-    .prepare(`SELECT barcode FROM inventory WHERE barcode LIKE ? ORDER BY barcode DESC LIMIT 1`)
-    .get(`${BARCODE_PREFIX}%`) as { barcode: string } | undefined;
-
-  let nextNum = 100_000_000; // same starting range as the previous client-side generator
-  if (row?.barcode) {
-    const numericPart = row.barcode.slice(BARCODE_PREFIX.length);
-    const parsed = parseInt(numericPart, 10);
-    if (!isNaN(parsed)) nextNum = parsed + 1;
-  }
-
-  return Array.from({ length: count }, (_, i) => `${BARCODE_PREFIX}${String(nextNum + i).padStart(10, "0")}`);
-}
-
-// Sizes are normalized to uppercase before storage so "m" and "M" are
-// always treated as the exact same size — otherwise they'd silently
-// split into two different inventory groups.
-function normalizeSize(size: string | undefined): string | null {
-  if (!size) return null;
-  return size.trim().toUpperCase();
-}
-
-function normalizeColor(color: string | undefined): string | null {
-  if (!color) return null;
-  // Title-case the color for consistency (Black, not black/BLACK) without
-  // being as strict as uppercasing, since color names read better this way.
-  const trimmed = color.trim();
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-}
-
 
 // GET /api/purchases
 // Optionally just one supplier's purchases: GET /api/purchases?supplier_id=3

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db/connection";
-import { nextInvoiceCode, InvoiceCategory, nextTransactionCode, nextQuotationCode, invoiceCodeFromQuotation, nextPurchaseCode, nextSku } from "../lib/codes";
+import { nextInvoiceCode, InvoiceCategory, nextTransactionCode, nextQuotationCode, invoiceCodeFromQuotation, nextPurchaseCode } from "../lib/codes";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole, AuthUser } from "../lib/auth";
 import { requireAdminOrApproval, approveIfNeeded, recordedByAdmin, actorOf } from "../lib/approval";
@@ -22,6 +22,8 @@ import { exchangeOutcomeForSale } from "../lib/exchangeOutcome";
 import { pickupsForSale } from "../lib/onlineReturns";
 import { assertNotHeldByAnother, endOfDay, holdEndOf, holdUnits, releaseHold } from "../lib/stockHolds";
 import { LIVE_COD_SQL } from "../lib/deliveryCod";
+import { freeSku } from "../lib/stockEntry";
+import "../lib/heldPieces";
 
 // What came off an invoice's total because items were taken back that had not been paid for (nothing paid back), and what a courier return's
 // delivery share added to it — so the printed invoice can say why its total is not the subtotal. Returns from before written_off was recorded
@@ -69,6 +71,10 @@ const manualItemInput = z.object({
   cost_price: z.number().nonnegative(),
   unit_price: z.number().nonnegative(),
   supplier_id: z.number().int().positive(),
+  // A product the shop already has: the piece is recorded under it (no second copy of the product is made). Left out, it is a new product.
+  product_id: z.number().int().positive().optional(),
+  // A held piece (borrowed, not sold yet) that this sale sells: it stops being held and is recorded here instead. One piece per line.
+  held_id: z.number().int().positive().optional(),
 });
 export type ManualSaleItem = z.infer<typeof manualItemInput>;
 
@@ -205,7 +211,7 @@ interface ItemPricing {
 // failed sale leaves nothing behind). One pending purchase per supplier records what is owed to
 // them; each piece gets a product row (hidden from the catalogue), a unit marked 'sold', and a
 // link to its purchase line.
-function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string): { inventory_id: number; unit_price: number }[] {
+function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string, saleId: number): { inventory_id: number; unit_price: number }[] {
   const out: { inventory_id: number; unit_price: number }[] = [];
   if (manualItems.length === 0) return out;
 
@@ -218,17 +224,26 @@ function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string): { in
 
   for (const [supplierId, lines] of bySupplier) {
     const total = lines.reduce((sum, m) => sum + m.cost_price * m.quantity, 0);
+    // The purchase only records what is owed to the supplier. The pieces are already sold, so there is nothing to sort into stock: it is
+    // created as fulfilled and never appears in Awaiting Sorting or the Add Product list.
     const purchaseId = Number(
       db
         .prepare(
           `INSERT INTO purchases (purchase_code, supplier_id, total_cost, amount_paid, payment_status, fulfillment_status, description)
-           VALUES (?, ?, ?, 0, 'unpaid', 'pending', ?)`
+           VALUES (?, ?, ?, 0, 'unpaid', 'fulfilled', ?)`
         )
         .run(nextPurchaseCode(), supplierId, total, `Not in stock at sale — ${invoice}`).lastInsertRowid
     );
 
     for (const m of lines) {
-      const description = [m.product_title, m.color, m.size].filter(Boolean).join(" / ");
+      // A product the shop already has keeps its own record; otherwise the piece starts a new, ordinary product (no stock left on it, since
+      // it is sold — it can be given a category and brand in Manage like any other).
+      const existing = m.product_id
+        ? (db.prepare(`SELECT id, product_title FROM products WHERE id = ?`).get(m.product_id) as { id: number; product_title: string } | undefined)
+        : undefined;
+      if (m.product_id && !existing) throw new ApiError(400, "That product no longer exists — pick it again or enter it as a new product.");
+      const title = existing?.product_title ?? m.product_title;
+      const description = [title, m.color, m.size].filter(Boolean).join(" / ");
       const lineId = Number(
         db
           .prepare(
@@ -237,14 +252,16 @@ function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string): { in
           )
           .run(purchaseId, description, m.quantity, m.cost_price).lastInsertRowid
       );
-      const productId = Number(
-        db
-          .prepare(
-            `INSERT INTO products (product_title, cost_price, selling_price, supplier_id, is_public)
-             VALUES (?, ?, ?, ?, 0)`
-          )
-          .run(m.product_title, m.cost_price, m.unit_price, supplierId).lastInsertRowid
-      );
+      const productId = existing
+        ? existing.id
+        : Number(
+            db
+              .prepare(
+                `INSERT INTO products (product_title, cost_price, selling_price, supplier_id, is_public)
+                 VALUES (?, ?, ?, ?, 1)`
+              )
+              .run(m.product_title, m.cost_price, m.unit_price, supplierId).lastInsertRowid
+          );
 
       for (let i = 0; i < m.quantity; i++) {
         const unitId = Number(
@@ -253,9 +270,16 @@ function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string): { in
               `INSERT INTO inventory (product_id, size, color, sku, cost_price, selling_price, status, manual_pending_line_id)
                VALUES (?, ?, ?, ?, ?, ?, 'sold', ?)`
             )
-            .run(productId, m.size ?? null, m.color ?? null, nextSku(productId), m.cost_price, m.unit_price, lineId).lastInsertRowid
+            .run(productId, m.size ?? null, m.color ?? null, freeSku(productId), m.cost_price, m.unit_price, lineId).lastInsertRowid
         );
         out.push({ inventory_id: unitId, unit_price: m.unit_price });
+        // The held piece this sells is no longer held: it is part of this sale now.
+        if (m.held_id && i === 0) {
+          const done = db
+            .prepare(`UPDATE held_pieces SET status = 'sold', sale_id = ?, inventory_id = ?, resolved_at = datetime('now', '+330 minutes') WHERE id = ? AND status = 'held'`)
+            .run(saleId, unitId, m.held_id);
+          if (done.changes !== 1) throw new ApiError(409, "That held piece has already been sold or sent back — take it off the sale.");
+        }
       }
     }
   }
@@ -814,6 +838,12 @@ salesRouter.post(
     for (const m of data.manual_items) {
       const supplier = db.prepare(`SELECT id FROM suppliers WHERE id = ?`).get(m.supplier_id);
       if (!supplier) throw new ApiError(400, `Pick the supplier for "${m.product_title}"`);
+      if (m.held_id) {
+        const held = db.prepare(`SELECT status, supplier_id FROM held_pieces WHERE id = ?`).get(m.held_id) as { status: string; supplier_id: number } | undefined;
+        if (!held || held.status !== "held") throw new ApiError(409, `"${m.product_title}" is no longer held — it was already sold or sent back. Take it off the sale.`);
+        if (m.quantity !== 1) throw new ApiError(400, "A held piece is one piece — sell it on its own line.");
+        if (held.supplier_id !== m.supplier_id) throw new ApiError(400, "That held piece belongs to a different supplier.");
+      }
     }
     const priced = priceItems(
       data.items,
@@ -1004,7 +1034,7 @@ salesRouter.post(
         ).run(data.customer_id, loyalty_points_earned, saleId, `Earned from invoice ${invoice}`);
       }
 
-      const borrowedLines = openBorrowedItems(data.manual_items, invoice);
+      const borrowedLines = openBorrowedItems(data.manual_items, invoice, Number(saleId));
       for (const item of [...data.items, ...borrowedLines]) {
         db.prepare(
           `INSERT INTO sale_items (sale_id, inventory_id, quantity, unit_price, line_total)

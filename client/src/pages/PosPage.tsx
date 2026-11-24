@@ -58,6 +58,7 @@ import { PhoneOwnerNotice, usePhoneOwner, PhoneOwner } from "../components/Phone
 import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill } from "../lib/receipts";
 import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsModal";
 import { useConfirm, useToast } from "../components/Feedback";
+import NotInStockModal, { NotInStockDraft } from "../components/NotInStockModal";
 
 // A cart line represents one or more physical units that share the same
 // product + color + size — merged into one row with a quantity, rather
@@ -185,15 +186,6 @@ export default function PosPage() {
   // the earlier quick name+phone shortcut.
   // "Item not in stock" (borrowed / not yet entered): sold now, settled with the supplier at end of day.
   const [showManualItem, setShowManualItem] = useState(false);
-  const [manualTitle, setManualTitle] = useState("");
-  const [manualColor, setManualColor] = useState("");
-  const [manualSize, setManualSize] = useState("");
-  const [manualQty, setManualQty] = useState("1");
-  const [manualCost, setManualCost] = useState("");
-  const [manualPrice, setManualPrice] = useState("");
-  const [manualSupplierId, setManualSupplierId] = useState("");
-  const [manualSuppliers, setManualSuppliers] = useState<{ id: number; name: string }[]>([]);
-  const [manualError, setManualError] = useState<string | null>(null);
   const [showAddCustomer, setShowAddCustomer] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
@@ -749,63 +741,44 @@ export default function PosPage() {
     return units;
   }
 
-  async function openManualItem() {
-    setManualError(null);
+  function openManualItem() {
     setShowManualItem(true);
     setCustomerSearchOpen(false);
     setProductSearchOpen(false);
-    if (manualSuppliers.length === 0) {
-      try {
-        setManualSuppliers(await api.get<{ id: number; name: string }[]>("/manual-items/suppliers"));
-      } catch (err) {
-        setManualError(err instanceof ApiRequestError ? err.message : "Couldn't load the suppliers");
-      }
-    }
   }
 
-  function addManualItemToCart() {
-    setManualError(null);
-    const qty = parseInt(manualQty, 10);
-    const cost = parseFloat(manualCost);
-    const price = parseFloat(manualPrice);
-    if (!manualTitle.trim()) return setManualError("Enter the item's name");
-    if (!manualSupplierId) return setManualError("Pick the supplier this piece comes from");
-    if (!qty || qty < 1 || qty > 50) return setManualError("Quantity must be between 1 and 50");
-    if (isNaN(cost) || cost < 0) return setManualError("Enter the cost price — what the supplier charges for it");
-    if (isNaN(price) || price < 0) return setManualError("Enter the selling price");
-
-    const supplier = manualSuppliers.find((s) => String(s.id) === manualSupplierId);
+  function addManualItemToCart(d: NotInStockDraft) {
     const productId = nextFakeId();
-    const color = manualColor.trim();
-    const size = manualSize.trim();
-    const units: InventoryUnit[] = Array.from({ length: qty }, () => ({
+    const units: InventoryUnit[] = Array.from({ length: d.quantity }, () => ({
       id: nextFakeId(),
       product_id: productId,
-      size: size || null,
-      color: color || null,
+      size: d.size || null,
+      color: d.color || null,
       sku: "NOT IN STOCK",
       barcode: null,
-      selling_price: price,
+      selling_price: d.unit_price,
       status: "available",
       created_at: "",
-      product_title: manualTitle.trim(),
+      product_title: d.title,
     }));
     setCart((c) => [
       ...c,
       {
         units,
-        unit_price: price,
-        manual: { title: manualTitle.trim(), color, size, cost_price: cost, supplier_id: Number(manualSupplierId), supplier_name: supplier?.name ?? "" },
+        unit_price: d.unit_price,
+        manual: {
+          title: d.title,
+          color: d.color,
+          size: d.size,
+          cost_price: d.cost_price,
+          supplier_id: d.supplier_id,
+          supplier_name: d.supplier_name,
+          product_id: d.product_id,
+          held_id: d.held_id,
+        },
       },
     ]);
     setShowManualItem(false);
-    setManualTitle("");
-    setManualColor("");
-    setManualSize("");
-    setManualQty("1");
-    setManualCost("");
-    setManualPrice("");
-    setManualSupplierId("");
   }
 
   function toggleBrowser() {
@@ -1352,6 +1325,8 @@ export default function PosPage() {
             cost_price: line.manual!.cost_price,
             unit_price: line.unit_price,
             supplier_id: line.manual!.supplier_id,
+            product_id: line.manual!.product_id,
+            held_id: line.manual!.held_id,
           })),
         manual_discount_type: discountType,
         manual_discount_value: parseFloat(discountValue) || 0,
@@ -2603,61 +2578,16 @@ export default function PosPage() {
       {/* NEW CUSTOMER MODAL — full intake form: name, phone (required) +
           phone2 (optional), address line 1/2, and city. */}
       {showManualItem && (
-        <Modal
-          size="md"
+        <NotInStockModal
+          mode="sell"
+          excludeHeldIds={cart.flatMap((l) => (l.manual?.held_id ? [l.manual.held_id] : []))}
           onClose={() => setShowManualItem(false)}
-          title="Item not in stock"
-          subtitle="Sold now, settled with the supplier later from the Not in stock page"
-          footer={
-            <>
-              <Button onClick={() => setShowManualItem(false)}>Cancel</Button>
-              <Button variant="primary" onClick={addManualItemToCart}>
-                Add to sale
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-3">
-            <FormGroup>
-              <Label>Item name</Label>
-              <Input value={manualTitle} onChange={(e) => setManualTitle(e.target.value)} autoFocus />
-            </FormGroup>
-            <div className="grid grid-cols-2 gap-3">
-              <FormGroup>
-                <Label>Color (optional)</Label>
-                <Input value={manualColor} onChange={(e) => setManualColor(e.target.value)} />
-              </FormGroup>
-              <FormGroup>
-                <Label>Size (optional)</Label>
-                <Input value={manualSize} onChange={(e) => setManualSize(e.target.value)} />
-              </FormGroup>
-            </div>
-            <FormGroup>
-              <Label>Supplier</Label>
-              <Dropdown
-                value={manualSupplierId}
-                onChange={setManualSupplierId}
-                placeholder="— Select —"
-                options={manualSuppliers.map((s) => ({ value: String(s.id), label: s.name }))}
-              />
-            </FormGroup>
-            <div className="grid grid-cols-3 gap-3">
-              <FormGroup>
-                <Label>Quantity</Label>
-                <Input type="number" min="1" value={manualQty} onChange={(e) => setManualQty(e.target.value)} />
-              </FormGroup>
-              <FormGroup>
-                <Label>Cost price (Rs.)</Label>
-                <Input type="number" min="0" step="0.01" value={manualCost} onChange={(e) => setManualCost(e.target.value)} />
-              </FormGroup>
-              <FormGroup>
-                <Label>Selling price (Rs.)</Label>
-                <Input type="number" min="0" step="0.01" value={manualPrice} onChange={(e) => setManualPrice(e.target.value)} />
-              </FormGroup>
-            </div>
-            {manualError && <ErrorText>{manualError}</ErrorText>}
-          </div>
-        </Modal>
+          onSell={addManualItemToCart}
+          onHeld={() => {
+            setShowManualItem(false);
+            toast.success("Held — it waits on the Not in stock page, nothing was added to the sale.");
+          }}
+        />
       )}
 
       {showAddCustomer && (

@@ -25,6 +25,9 @@ export interface ManualDraft {
   cost_price: number;
   supplier_id: number;
   supplier_name: string;
+  // A product the shop already has (the piece is recorded under it), and the held piece this sells (one piece per line).
+  product_id?: number;
+  held_id?: number;
 }
 
 export interface CartLineSnapshot {
