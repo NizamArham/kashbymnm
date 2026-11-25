@@ -88,7 +88,10 @@ export type AuditAction =
   | "stock_recount_resolved"
   | "stock_recount_found"
   | "stock_recount_skipped"
-  | "stock_recount_changed";
+  | "stock_recount_changed"
+  | "login_locked"
+  | "login_unlocked"
+  | "password_changed";
 
 export function logAudit(
   actor: AuthUser,

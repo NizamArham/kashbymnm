@@ -99,6 +99,9 @@ const ACTION_META: Record<string, { label: string; icon: typeof AlertTriangle; t
   cashier_mode_on: { label: "Switched to cashier mode", icon: UserCog, tone: "neutral" },
   cashier_mode_off: { label: "Went back to admin", icon: UserCog, tone: "neutral" },
   till_approval: { label: "Approved at the till", icon: UserCog, tone: "warning" },
+  login_locked: { label: "Login locked (too many wrong tries)", icon: Ban, tone: "danger" },
+  login_unlocked: { label: "Login unlocked by an admin", icon: UserCog, tone: "warning" },
+  password_changed: { label: "Changed own password", icon: UserCog, tone: "neutral" },
 };
 
 // Quick views over the log. An entry can sit in more than one (a refund is both a return and money).

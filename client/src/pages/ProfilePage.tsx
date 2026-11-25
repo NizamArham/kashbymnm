@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { StaffMember, AttendanceRecord, LoginActivityEntry } from "../lib/types";
 import { PageHeader, Card, Button, Table, Th, Td, TabToggle, Badge } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { ChangePasswordDialog } from "../components/ChangePassword";
 
 type ProfileTab = "profile" | "attendance" | "activity";
 
@@ -23,6 +24,7 @@ export default function ProfilePage() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [attendanceTotals, setAttendanceTotals] = useState<Record<string, number> | null>(null);
   const [activityLog, setActivityLog] = useState<LoginActivityEntry[]>([]);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -112,11 +114,14 @@ export default function ProfilePage() {
             Need to update your bank details or a mistake in these fields? Ask an admin to update them for you.
           </p>
 
-          <Button onClick={logout} className="mt-4">
-            Log out
-          </Button>
+          <div className="mt-4 flex gap-2">
+            <Button onClick={() => setChangingPassword(true)}>Change password</Button>
+            <Button onClick={logout}>Log out</Button>
+          </div>
         </Card>
       )}
+
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
 
       {activeTab === "attendance" && (
         <Card className="max-w-2xl mb-5">

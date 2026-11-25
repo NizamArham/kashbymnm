@@ -4,6 +4,7 @@ import { Pencil, Plus, Search, KeyRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiRequestError } from "../lib/api";
 import { StaffMember } from "../lib/types";
+import { PASSWORD_MIN } from "../components/ChangePassword";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { useSortableData } from "../lib/useSortableData";
 import { useConfirm, useToast } from "../components/Feedback";
@@ -29,6 +30,9 @@ import {
 } from "../components/ui";
 import { formatDate } from "../lib/dates";
 
+// A login row, plus whether it is locked right now after too many wrong passwords (until when), from the server.
+type StaffRow = StaffMember & { locked_until?: string | null };
+
 type StaffSortKey = "username" | "name" | "job_title" | "role" | "reports_to";
 
 const JOB_TITLES = ["Cashier", "Sales Assistant", "Store Manager", "Inventory Assistant", "Delivery Coordinator"];
@@ -38,7 +42,7 @@ export default function StaffPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [staffList, setStaffList] = useState<StaffRow[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   useKeyboardShortcut("/", () => searchInputRef.current?.focus());
@@ -50,14 +54,14 @@ export default function StaffPage() {
 
   // Admin-only password reset — no old password needed, since the whole
   // point is covering the case where a staff member has forgotten theirs.
-  const [resettingUser, setResettingUser] = useState<StaffMember | null>(null);
+  const [resettingUser, setResettingUser] = useState<StaffRow | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetSubmitting, setResetSubmitting] = useState(false);
 
   async function load() {
     try {
-      setStaffList(await api.get<StaffMember[]>("/auth/users"));
+      setStaffList(await api.get<StaffRow[]>("/auth/users"));
     } catch {
       // non-critical
     }
@@ -77,7 +81,7 @@ export default function StaffPage() {
     );
   }, [searchQuery, staffList]);
 
-  const { sorted: sortedStaff, sortKey, sortDir, toggleSort } = useSortableData<StaffMember, StaffSortKey>(
+  const { sorted: sortedStaff, sortKey, sortDir, toggleSort } = useSortableData<StaffRow, StaffSortKey>(
     filteredStaff,
     (s, key) => {
       switch (key) {
@@ -96,7 +100,17 @@ export default function StaffPage() {
     "username"
   );
 
-  function toggleExpand(s: StaffMember) {
+  async function unlock(s: StaffRow) {
+    try {
+      await api.post(`/auth/users/${s.id}/unlock`, {});
+      toast.success(`${s.name ?? s.username} can sign in again`);
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiRequestError ? err.message : "Couldn't unlock that login");
+    }
+  }
+
+  function toggleExpand(s: StaffRow) {
     if (expandedId === s.id) {
       setExpandedId(null);
       return;
@@ -160,7 +174,7 @@ export default function StaffPage() {
     }
   }
 
-  function openResetPassword(s: StaffMember) {
+  function openResetPassword(s: StaffRow) {
     setResettingUser(s);
     setNewPassword("");
     setResetError(null);
@@ -169,8 +183,8 @@ export default function StaffPage() {
   async function submitResetPassword() {
     if (!resettingUser) return;
     setResetError(null);
-    if (newPassword.length < 6) {
-      setResetError("Password must be at least 6 characters.");
+    if (newPassword.length < PASSWORD_MIN) {
+      setResetError(`Password must be at least ${PASSWORD_MIN} characters.`);
       return;
     }
     setResetSubmitting(true);
@@ -233,7 +247,12 @@ export default function StaffPage() {
                 <Fragment key={s.id}>
                   <tr onClick={() => toggleExpand(s)} className="cursor-pointer hover:bg-gray-50">
                     <Td className="w-6">{isExpanded ? "▾" : "▸"}</Td>
-                    <Td>{s.username}</Td>
+                    <Td>
+                      {s.username}
+                      {s.locked_until && (
+                        <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">Locked</span>
+                      )}
+                    </Td>
                     <Td className="font-medium">{s.name ?? "—"}</Td>
                     <Td>{s.job_title ?? "—"}</Td>
                     <Td className="capitalize">{s.role}</Td>
@@ -246,12 +265,22 @@ export default function StaffPage() {
                           <div className="bg-white rounded-xl p-4">
                             <div className="flex items-center justify-between mb-3">
                               <h3 className="text-sm font-semibold text-gray-900">Staff details</h3>
-                              {!isEditing && (
-                                <button onClick={() => setIsEditing(true)} className="text-xs text-gray-500 hover:text-gray-800 inline-flex items-center gap-1">
-                                  <Pencil size={12} />
-                                  Edit
-                                </button>
-                              )}
+                              <div className="flex items-center gap-3">
+                                {s.locked_until && (
+                                  <span className="inline-flex items-center gap-2 text-xs text-amber-700">
+                                    Locked after too many wrong passwords
+                                    <Button size="sm" onClick={() => unlock(s)}>
+                                      Unlock
+                                    </Button>
+                                  </span>
+                                )}
+                                {!isEditing && (
+                                  <button onClick={() => setIsEditing(true)} className="text-xs text-gray-500 hover:text-gray-800 inline-flex items-center gap-1">
+                                    <Pencil size={12} />
+                                    Edit
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             {isEditing ? (
@@ -416,8 +445,8 @@ export default function StaffPage() {
           }
         >
               <p className="text-xs text-gray-500 mb-3">
-                Sets a new password for <span className="font-medium text-gray-700">{resettingUser.name ?? resettingUser.username}</span> —
-                no need for their old one.
+                Sets a first password for <span className="font-medium text-gray-700">{resettingUser.name ?? resettingUser.username}</span> — no
+                need for their old one. They choose their own when they next sign in, and anywhere they're signed in now is signed out.
               </p>
               <FormGroup>
                 <Label>New password</Label>
@@ -425,7 +454,7 @@ export default function StaffPage() {
                   type="text"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder={`At least ${PASSWORD_MIN} characters`}
                   autoFocus
                 />
               </FormGroup>

@@ -4,20 +4,26 @@ import { AuthUser } from "../lib/types";
 import { clearViewMemory } from "../lib/viewMemory";
 import { clearExchangeDraft } from "../lib/exchangeDraft";
 
+// The logged-in person. `must_change_password` is true while they still have to choose their own password — the app then shows
+// nothing but that screen (the server allows nothing else either).
+export type SessionUser = AuthUser & { must_change_password?: boolean };
+
 interface AuthContextValue {
-  user: AuthUser | null;
+  user: SessionUser | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<AuthUser>;
+  login: (username: string, password: string) => Promise<SessionUser>;
   logout: () => void;
   // An admin steps into a staff-level session to work the till, and back out with their password.
   enterCashierMode: () => Promise<AuthUser>;
   exitCashierMode: (password: string) => Promise<AuthUser>;
+  // Changes the signed-in person's own password (their current one is asked for); the session carries on under the new password.
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Who is logged in is the server's to say (the login is a protected cookie this page can't read): ask once on load.
     let live = true;
     api
-      .get<AuthUser>("/auth/me")
+      .get<SessionUser>("/auth/me")
       .then((u) => live && setUser(u))
       .catch(() => live && setUser(null))
       .finally(() => live && setLoading(false));
@@ -37,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(username: string, password: string) {
-    const result = await api.post<{ user: AuthUser }>("/auth/login", { username, password });
+    const result = await api.post<{ user: SessionUser }>("/auth/login", { username, password });
     setUser(result.user);
     return result.user;
   }
@@ -51,6 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const enterCashierMode = () => switchSession("/auth/cashier-mode", {});
   const exitCashierMode = (password: string) => switchSession("/auth/exit-cashier-mode", { password });
 
+  async function changePassword(currentPassword: string, newPassword: string) {
+    const result = await api.post<{ user: SessionUser }>("/auth/change-password", { current_password: currentPassword, new_password: newPassword });
+    setUser(result.user);
+  }
+
   function logout() {
     // Tell the server, which ends the session and clears the login cookie; the screen doesn't wait for the answer.
     api.post("/auth/logout", {}).catch(() => {});
@@ -61,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, enterCashierMode, exitCashierMode }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, enterCashierMode, exitCashierMode, changePassword }}>
       {children}
     </AuthContext.Provider>
   );

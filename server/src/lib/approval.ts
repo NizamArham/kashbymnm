@@ -4,6 +4,7 @@ import { db } from "../db/connection";
 import { ApiError } from "./errors";
 import { AuthUser } from "./auth";
 import { logAudit } from "./auditLog";
+import { passwordDoorOpen, passwordWasRight, passwordWasWrong } from "./loginGuard";
 
 // "Admin approval at the till": an action a cashier can't do alone can be OK'd on the spot by any
 // admin typing their password, without logging in as them. The password travels with that ONE request
@@ -11,21 +12,11 @@ import { logAudit } from "./auditLog";
 // action asks again. The admin who approved is the one the action and the audit log are credited to.
 export const APPROVAL_HEADER = "x-admin-approval";
 
-// Guessing admin passwords from a till isn't allowed: a few wrong tries and that till waits.
-const MAX_WRONG_TRIES = 5;
-const WINDOW_MS = 5 * 60 * 1000;
-const wrongTries = new Map<number, number[]>();
-
-// Which admin does this password belong to? (Passwords are only ever stored as hashes, so each admin's
-// is checked in turn — there are only ever a handful.) `askedBy` is the cashier session asking, for
-// the wrong-guess limit.
-export function findAdminByPassword(password: string, askedBy: number): AuthUser | null {
-  const now = Date.now();
-  const recent = (wrongTries.get(askedBy) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_WRONG_TRIES) {
-    throw new ApiError(429, "Too many wrong passwords — wait a few minutes and try again.");
-  }
-
+// Which admin does this password belong to? (Passwords are only ever stored as hashes, so each admin's is checked in turn — there
+// are only ever a handful.) Guessing admin passwords from a till isn't allowed: a few wrong tries and that person's prompts wait
+// (see lib/loginGuard.ts — the count is saved, so restarting the server doesn't wipe it).
+export function findAdminByPassword(password: string, req: Request): AuthUser | null {
+  passwordDoorOpen(req);
   const admins = db.prepare(`SELECT id, username, name, password_hash FROM users WHERE role = 'admin'`).all() as {
     id: number;
     username: string;
@@ -34,11 +25,11 @@ export function findAdminByPassword(password: string, askedBy: number): AuthUser
   }[];
   for (const admin of admins) {
     if (bcrypt.compareSync(password, admin.password_hash)) {
-      wrongTries.delete(askedBy);
+      passwordWasRight(req);
       return { id: admin.id, username: admin.username, role: "admin", name: admin.name };
     }
   }
-  wrongTries.set(askedBy, [...recent, now]);
+  passwordWasWrong(req);
   return null;
 }
 
@@ -53,7 +44,7 @@ export function approverFor(req: Request): AuthUser | null {
   } catch {
     throw new ApiError(400, "Couldn't read the approval password");
   }
-  const admin = findAdminByPassword(password, req.user!.id);
+  const admin = findAdminByPassword(password, req);
   if (!admin) throw new ApiError(403, "That isn't an admin's password.", "wrong_approval");
   return admin;
 }

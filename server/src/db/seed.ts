@@ -1,12 +1,10 @@
 import bcrypt from "bcryptjs";
 import { db } from "./connection";
+import { DEFAULT_USERNAME, DEFAULT_PASSWORD } from "../lib/seedDefaults";
 
 // Bootstraps the very first login. Without this, nobody could create an
 // account, since creating a user requires already being logged in as admin.
 // Safe to run multiple times — it won't duplicate the admin if one exists.
-
-const DEFAULT_USERNAME = "admin";
-const DEFAULT_PASSWORD = "changeme123"; // CHANGE THIS after first login
 
 const existing = db.prepare(`SELECT id FROM users WHERE username = ?`).get(DEFAULT_USERNAME);
 

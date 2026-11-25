@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { BriefcaseBusiness, CalendarDays, DollarSign, Landmark, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { StaffMember } from "../lib/types";
+import { PASSWORD_MIN } from "../components/ChangePassword";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown, DatePicker, MoneyInput } from "../components/ui";
 
 const JOB_TITLES = ["Cashier", "Sales Assistant", "Store Manager", "Inventory Assistant", "Delivery Coordinator"];
@@ -36,8 +37,8 @@ export default function AddStaffPage() {
     e.preventDefault();
     setError(null);
     setSuccess(null);
-    if (newUsername.trim().length < 3 || newPassword.length < 6) {
-      setError("Username needs 3+ characters and password needs 6+ characters");
+    if (newUsername.trim().length < 3 || newPassword.length < PASSWORD_MIN) {
+      setError(`Username needs 3+ characters and password needs ${PASSWORD_MIN}+ characters`);
       return;
     }
 
@@ -76,7 +77,11 @@ export default function AddStaffPage() {
           <Card>
             <div className="grid grid-cols-2 gap-3">
               <FormGroup><Label>Username</Label><Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} /></FormGroup>
-              <FormGroup><Label>Password</Label><Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></FormGroup>
+              <FormGroup>
+                <Label>First password</Label>
+                <Input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                <p className="mt-1 text-xs text-gray-500">At least {PASSWORD_MIN} characters. They choose their own when they first sign in.</p>
+              </FormGroup>
               <FormGroup><Label>Display name</Label><Input value={newName} onChange={(e) => setNewName(e.target.value)} /></FormGroup>
               <FormGroup>
                 <Label>System role</Label>

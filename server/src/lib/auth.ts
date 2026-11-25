@@ -1,6 +1,8 @@
 import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
 import { ApiError } from "./errors";
+import { db } from "../db/connection";
+import "./accountSecurity"; // makes sure the password columns exist before any request is checked
 
 // In a real hosted app this would be a long random secret kept out of code.
 // Since this system runs entirely on your own machine with no public
@@ -18,10 +20,15 @@ export interface AuthUser {
   // An admin working the till: the session is staff-level (so the server really does refuse
   // admin actions), but it is still that admin — their name goes on the sales they ring up.
   cashier_mode?: boolean;
+  // Not part of the login token — read fresh from the database on every request. True while the person still has to choose their own
+  // password (see lib/accountSecurity.ts); the server then allows nothing else.
+  must_change_password?: boolean;
 }
 
 export function signToken(user: AuthUser): string {
-  return jwt.sign(user, JWT_SECRET, { expiresIn: "12h" });
+  // the token only says who this is; whether they must change their password is looked up each time
+  const { must_change_password: _ignored, ...claims } = user;
+  return jwt.sign(claims, JWT_SECRET, { expiresIn: "12h" });
 }
 
 // Extends Express's Request type so req.user is recognized by TypeScript
@@ -111,9 +118,31 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   if (viaCookie && !SAFE_METHODS.has(req.method) && req.headers["x-mm-client"] !== "web") {
     throw new ApiError(403, "That request didn't come from the app, so it was refused.", "csrf");
   }
-  req.user = decoded;
+
+  // The token only says who it was issued to; the database says whether that login still exists and what it may do now.
+  const row = db.prepare(`SELECT role, must_change_password, password_changed_at FROM users WHERE id = ?`).get(decoded.id) as
+    | { role: UserRole; must_change_password: number; password_changed_at: number | null }
+    | undefined;
+  if (!row) throw new ApiError(401, "This login no longer exists — please sign in again");
+  // A password changed or reset after this session began ends it (so resetting a password also signs out whoever used the old one).
+  const issuedAt = (decoded as AuthUser & { iat?: number }).iat ?? 0;
+  if (row.password_changed_at && issuedAt < row.password_changed_at) {
+    throw new ApiError(401, "Your password was changed — please sign in again");
+  }
+  // A changed role counts at once (an admin made staff cannot go on acting as admin until the token runs out). Cashier mode is the one
+  // case where the token is deliberately lower than the login's role.
+  if (!decoded.cashier_mode && row.role !== decoded.role) decoded = { ...decoded, role: row.role };
+
+  const mustChange = row.must_change_password === 1;
+  if (mustChange && !ALLOWED_WHILE_CHANGING_PASSWORD.test(req.originalUrl.split("?")[0])) {
+    throw new ApiError(403, "Choose a new password to continue.", "password_change_required");
+  }
+  req.user = { ...decoded, must_change_password: mustChange };
   next();
 }
+
+// The only things a person who still has to choose a password may do: see who they are, change it, or sign out.
+const ALLOWED_WHILE_CHANGING_PASSWORD = /^\/api\/auth\/(me|change-password|logout)\/?$/;
 
 // Restricts a route to specific roles. Use after requireAuth.
 // Example: router.post("/", requireAuth, requireRole("admin"), handler)
