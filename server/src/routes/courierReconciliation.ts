@@ -75,6 +75,10 @@ export function ensureTable() {
   `);
 }
 
+// Made when the server starts, not only when an admin opens this page: sales and deliveries read these tables too, and a brand-new
+// install would otherwise hit "no such table" there until someone happened to open the courier screen.
+ensureTable();
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // The courier charges once to attempt delivery and, when the customer
