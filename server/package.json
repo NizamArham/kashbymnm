@@ -6,8 +6,9 @@
   "type": "commonjs",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-assets.cjs",
     "start": "node dist/index.js",
+    "cli": "tsx src/cli.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:migrate-borrowed-items": "tsx src/db/migrate-borrowed-items.ts",
     "db:migrate-store-credit-exchange": "tsx src/db/migrate-store-credit-exchange.ts",

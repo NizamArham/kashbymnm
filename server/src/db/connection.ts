@@ -1,10 +1,10 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
+import { DATA_DIR } from "../lib/paths";
 
 // Single SQLite file — this IS the database. No server, no hosting, no cost.
-// Lives at server/data/mm-clothing.db. Back it up by copying this one file.
-const DATA_DIR = path.join(__dirname, "..", "..", "data");
+// Lives at server/data/mm-clothing.db (or in DATA_DIR, when an installed copy sets one — see lib/paths.ts). Back it up by copying this one file.
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }

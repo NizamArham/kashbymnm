@@ -36,17 +36,31 @@ import { returnPickupsRouter } from "./routes/returnPickups";
 import { manualItemsRouter } from "./routes/manualItems";
 import { startCourierSync } from "./lib/courierSync";
 import { startAutoBackup } from "./lib/autoBackup";
+import { serveClient } from "./lib/staticApp";
+import { APP_VERSION } from "./lib/version";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
-const HOST = "0.0.0.0";
+// All the network's addresses by default (the till, a phone and a laptop on the shop's Wi-Fi all reach it). HOST=127.0.0.1 keeps it to
+// this machine only — what you want when a web server (Caddy, nginx) on the same machine is the only thing facing the network.
+const HOST = process.env.HOST?.trim() || "0.0.0.0";
+
+// BEHIND A WEB SERVER. When the system is hosted, a proxy (Caddy, nginx...) on the same machine takes the HTTPS and passes requests on,
+// stamping each with X-Forwarded-For / -Proto. TRUST_PROXY=1 says "the proxy is on this machine, believe those stamps": the sign-in
+// protection then sees the real visitor's address instead of the proxy's, and cookies are marked Secure when the visitor used HTTPS.
+// (Any other value is passed to Express as it is — a list of trusted proxy addresses.) Leave it unset otherwise: anyone could fake a stamp.
+const TRUST_PROXY = process.env.TRUST_PROXY?.trim() ?? "";
+const behindProxy = TRUST_PROXY !== "" && !["0", "false", "no", "off"].includes(TRUST_PROXY.toLowerCase());
+if (behindProxy) app.set("trust proxy", ["1", "true", "yes"].includes(TRUST_PROXY.toLowerCase()) ? "loopback" : TRUST_PROXY);
 
 // Fardar's status callback reaches this machine through a public tunnel
 // (ngrok etc.), which would otherwise put the whole API on the internet.
 // A tunnel stamps every request it forwards with X-Forwarded-For, which
 // requests straight from this machine or the shop's network never carry —
 // so anything that came through one may only reach the webhook routes.
+// (Not applied when TRUST_PROXY is set: then every request comes through the proxy, and the proxy is the thing facing the internet.)
 app.use((req, res, next) => {
+  if (behindProxy) return next();
   const viaTunnel = Boolean(req.headers["x-forwarded-for"] || req.headers["x-forwarded-host"]);
   if (viaTunnel && !req.path.startsWith("/api/webhooks/")) {
     res.status(404).json({ error: "Not found" });
@@ -78,7 +92,7 @@ app.use(express.json());
 
 // Simple health check — useful to confirm the server is actually running
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", time: new Date().toISOString() });
+  res.json({ status: "ok", version: APP_VERSION, time: new Date().toISOString() });
 });
 
 app.use("/api/auth", authRouter);
@@ -114,11 +128,14 @@ app.use("/api/manual-items", manualItemsRouter);
 // guards itself (a secret in its address) — see routes/webhooks.ts.
 app.use("/api/webhooks", webhooksRouter);
 
+// The web app itself, when it has been built (an installed copy): everything that isn't /api. See lib/staticApp.ts.
+const servingApp = serveClient(app);
+
 // Must be registered last — Express error-handling middleware.
 app.use(errorHandler);
 
 app.listen(Number(PORT), HOST, () => {
-  console.log(`M&M Clothing server running at http://localhost:${PORT}`);
+  console.log(`M&M Clothing server v${APP_VERSION} running at http://localhost:${PORT}${servingApp ? " (with the web app)" : ""}`);
   console.log(`Health check: http://localhost:${PORT}/api/health`);
   startCourierSync();
   startAutoBackup();

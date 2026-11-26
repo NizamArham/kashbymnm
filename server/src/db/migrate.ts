@@ -1,8 +1,8 @@
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
+import { DATA_DIR } from "../lib/paths";
 
-const DATA_DIR = path.join(__dirname, "..", "..", "data");
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }

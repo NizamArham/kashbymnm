@@ -7,3 +7,6 @@ server/data/*
 .env
 *.log
 .DS_Store
+
+# built releases (deploy/make-release.sh)
+release/

@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import Database from "better-sqlite3";
 import { db } from "../db/connection";
+import { DATA_DIR } from "./paths";
 
 // A safety copy of the database every day, kept OFF the live data folder so one bad disk (or one bad day) can't take the data and its only
 // backup together. By default it goes to iCloud Drive ("Kash Backups"), which syncs by itself; BACKUP_DIR points it anywhere else, and
@@ -24,7 +25,7 @@ export function backupFolder(): { dir: string | null; kind: "icloud" | "custom" 
   if (configured?.toLowerCase() === "off") return { dir: null, kind: "off" };
   if (configured) return { dir: configured, kind: "custom" };
   if (fs.existsSync(ICLOUD)) return { dir: path.join(ICLOUD, "Kash Backups"), kind: "icloud" };
-  return { dir: path.join(__dirname, "..", "..", "data", "auto-backups"), kind: "local" };
+  return { dir: path.join(DATA_DIR, "auto-backups"), kind: "local" };
 }
 
 const keepDays = () => Math.max(1, Number(process.env.BACKUP_KEEP_DAYS) || 30);

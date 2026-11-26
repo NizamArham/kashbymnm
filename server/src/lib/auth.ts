@@ -1,14 +1,32 @@
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
 import { ApiError } from "./errors";
 import { db } from "../db/connection";
 import "./accountSecurity"; // makes sure the password columns exist before any request is checked
+import { DATA_DIR } from "./paths";
 
-// In a real hosted app this would be a long random secret kept out of code.
-// Since this system runs entirely on your own machine with no public
-// internet exposure, a fixed secret here is fine — nobody outside your
-// computer can ever reach this server to attempt to forge a token.
-const JWT_SECRET = process.env.JWT_SECRET || "mm-clothing-local-secret-change-if-you-ever-host-this";
+// THE SECRET THAT SIGNS LOGINS. Whoever knows it can make a login for anyone, so every install has its own, long and random: taken from
+// JWT_SECRET in the config if one is set there, otherwise made once and kept in the data folder (.jwt-secret, readable only by this
+// user) — never a value that is the same in every copy of the program.
+function loadJwtSecret(): string {
+  const fromConfig = process.env.JWT_SECRET?.trim();
+  if (fromConfig) return fromConfig;
+  const file = path.join(DATA_DIR, ".jwt-secret");
+  try {
+    const saved = fs.readFileSync(file, "utf8").trim();
+    if (saved.length >= 32) return saved;
+  } catch {
+    // not made yet
+  }
+  const made = crypto.randomBytes(48).toString("hex");
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(file, made, { mode: 0o600 });
+  return made;
+}
+const JWT_SECRET = loadJwtSecret();
 
 export type UserRole = "admin" | "staff";
 

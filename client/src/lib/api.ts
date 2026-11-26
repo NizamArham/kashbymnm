@@ -1,4 +1,6 @@
-const API_BASE = `http://${window.location.hostname}:4000/api`;
+// Where the server is. The built app (an installed copy) is served BY the server, so it just asks the address it came from; while
+// developing, Vite serves the page on its own port and the server answers on :4000 of the same machine. VITE_API_BASE overrides both.
+const API_BASE: string = import.meta.env.VITE_API_BASE ?? (import.meta.env.PROD ? "/api" : `http://${window.location.hostname}:4000/api`);
 
 // The login is kept in a protected cookie (HttpOnly) that this page's own code can't read: the browser sends it by itself with
 // `credentials: "include"`. Every request also says it comes from the app (X-MM-Client), which the server requires for anything that

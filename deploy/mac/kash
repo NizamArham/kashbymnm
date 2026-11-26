@@ -1,0 +1,121 @@
+#!/bin/bash
+# The `kash` command: look after an installed Kash from the Terminal.   ~/Kash/kash help
+PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+# Where Kash is installed: the folder this file is in (following a shortcut to it, if run through one).
+SELF="${BASH_SOURCE[0]}"
+while [ -L "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+KASH_HOME="$(cd "$(dirname "$SELF")" && pwd)"
+LABEL="$(cat "$KASH_HOME/service-label" 2>/dev/null || echo com.kash.pos)"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
+
+# A value from the settings file (plain bash, no tools that could be broken).
+setting() {
+  local line
+  while IFS= read -r line; do
+    case "$line" in "$1="*) printf '%s' "${line#*=}"; return ;; esac
+  done < "$KASH_HOME/kash.env" 2>/dev/null
+}
+PORT="$(setting PORT)"; PORT="${PORT:-4000}"
+
+find_node() {
+  local n=""
+  if [ -f "$KASH_HOME/node-path" ]; then n="$(cat "$KASH_HOME/node-path")"; fi
+  if [ ! -x "$n" ]; then
+    for c in "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/bin/node; do
+      if [ -n "$c" ] && [ -x "$c" ]; then n="$c"; break; fi
+    done
+  fi
+  printf '%s' "$n"
+}
+
+# One-off jobs (set up, reset a password...) run with the same settings as the program.
+tool() {
+  local node; node="$(find_node)"
+  [ -n "$node" ] || { echo "Can't find Node.js — install it from https://nodejs.org"; exit 1; }
+  cd "$KASH_HOME/app/server" || exit 1
+  DOTENV_CONFIG_PATH="$KASH_HOME/kash.env" DOTENV_CONFIG_QUIET=true NODE_ENV=production "$node" dist/cli.js "$@"
+}
+
+is_loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
+health() { curl -s -m 3 "http://127.0.0.1:$PORT/api/health" 2>/dev/null; }
+
+lan_address() {
+  local host ip
+  host="$(scutil --get LocalHostName 2>/dev/null)"
+  ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)"
+  [ -n "$host" ] && echo "  On the shop network:  http://$host.local:$PORT"
+  [ -n "$ip" ] && echo "                        http://$ip:$PORT"
+}
+
+case "${1:-help}" in
+  status)
+    echo "Kash $(cat "$KASH_HOME/app/VERSION" 2>/dev/null)   (installed in $KASH_HOME)"
+    if [ -f "$PLIST" ] && is_loaded; then echo "  Service:  installed, set to start whenever you sign in"; else echo "  Service:  not running as a service"; fi
+    if [ -n "$(health)" ]; then
+      echo "  Running:  yes — http://localhost:$PORT"
+      lan_address
+    else
+      echo "  Running:  no  (start it with:  $KASH_HOME/kash start)"
+    fi
+    echo "  Data:     $(setting DATA_DIR)"
+    echo "  Backups:  $(setting BACKUP_DIR)"
+    ;;
+  start)
+    if [ ! -f "$PLIST" ]; then echo "Not installed as a service. Run it in this window with:  $KASH_HOME/kash run"; exit 1; fi
+    is_loaded || launchctl bootstrap "$DOMAIN" "$PLIST"
+    launchctl kickstart "$DOMAIN/$LABEL" >/dev/null 2>&1
+    echo "Started. Open http://localhost:$PORT"
+    ;;
+  stop)
+    launchctl bootout "$DOMAIN/$LABEL" >/dev/null 2>&1 && echo "Stopped." || echo "It wasn't running."
+    echo "(It starts again by itself next time you sign in to this Mac. To switch that off too:  $KASH_HOME/kash uninstall)"
+    ;;
+  restart)
+    if [ ! -f "$PLIST" ]; then echo "Not installed as a service."; exit 1; fi
+    is_loaded || launchctl bootstrap "$DOMAIN" "$PLIST"
+    launchctl kickstart -k "$DOMAIN/$LABEL" >/dev/null 2>&1
+    echo "Restarted. Open http://localhost:$PORT"
+    ;;
+  logs)
+    echo "(newest messages from $KASH_HOME/logs/server.log — Ctrl+C to stop)"
+    tail -n 60 -f "$KASH_HOME/logs/server.log"
+    ;;
+  open)
+    open "http://localhost:$PORT"
+    ;;
+  run)
+    # in this window, not as a service (Ctrl+C stops it)
+    KASH_HOME="$KASH_HOME" exec /bin/bash "$KASH_HOME/app/deploy/mac/run.sh"
+    ;;
+  backup|reset-password|unlock|version)
+    shift_cmd="$1"; shift
+    tool "$shift_cmd" "$@"
+    ;;
+  uninstall)
+    shift
+    exec /bin/bash "$KASH_HOME/app/deploy/mac/uninstall.sh" "$@"
+    ;;
+  help|--help|-h|*)
+    cat <<EOF
+Kash — looking after it from the Terminal.   (this is  $KASH_HOME/kash )
+
+  kash status                  is it running, and at what address
+  kash start | stop | restart  control it
+  kash open                    open it in your browser
+  kash logs                    watch what it is saying (for when something is wrong)
+  kash backup                  make today's backup now
+  kash reset-password <user>   a new temporary password for a login that forgot theirs
+  kash unlock [<user> | --all] open logins that were locked for too many wrong passwords
+  kash version
+  kash uninstall               remove the program (your data is kept unless you say otherwise)
+
+To update: unpack the new version and open its "Install Kash" again — your data and settings stay.
+Settings live in: $KASH_HOME/kash.env   (after changing them:  kash restart)
+EOF
+    ;;
+esac
