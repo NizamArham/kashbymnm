@@ -29,55 +29,31 @@ node --version
 
 If you don't have it, download the LTS version from https://nodejs.org.
 
-## First-time setup
+## Installing it for a shop (Mac)
 
-Open a terminal in this folder and run:
+An installable release does the whole job — one double-click installs it, sets it to start by itself, and prints the first sign-in. See
+**[docs/INSTALL-MAC.md](docs/INSTALL-MAC.md)** (that guide is also packed inside every release as "READ ME FIRST"). To build a release:
+`deploy/make-release.sh` — see **[deploy/README.md](deploy/README.md)**.
+
+## Running it for development
 
 ```
 cd server
 npm install
-npm run db:migrate
-npm run db:seed
+npm run cli -- setup          # makes the database and the first login (shows a temporary password; you choose your own at first sign-in)
+npm run dev                   # the API, on http://localhost:4000
 ```
 
-`npm install` downloads the required packages (Express, SQLite driver,
-auth libraries, etc.) — this needs an internet connection once, but
-nothing after that.
-
-`npm run db:migrate` creates the actual database file at
-`server/data/mm-clothing.db` with all tables already set up. Safe to run
-again any time — it won't erase existing data or duplicate tables.
-
-`npm run db:seed` creates the very first login: username `admin`,
-password `changeme123`. Log in with this once, then create your own real
-admin account (or at least change this password) — see
-`API_REFERENCE.md` under "Auth & roles".
-
-## Running the server
-
-```
-npm run dev
-```
-
-This starts the backend on your machine (localhost:4000). Keep this
-terminal open while you're using the system.
-
-## Running the frontend
-
-In a **second terminal**, from the project root:
+In a **second terminal**:
 
 ```
 cd client
 npm install
-npm run dev
+npm run dev                   # the app, on http://localhost:5173
 ```
 
-This starts the frontend at **http://localhost:5173**. Open that in your
-browser — you'll see the login screen. The backend (previous step) must
-already be running, since the frontend talks to it at localhost:4000.
-
-Log in with the seeded account (`admin` / `changeme123`), then create
-your own accounts under My Profile.
+Open **http://localhost:5173** and sign in with the login `setup` made. Make everyone else's logins under Directory → Staff.
+The server needs Node.js 20 or newer.
 
 ## Backing up your data
 
@@ -87,26 +63,16 @@ Your entire business database is the single file:
 server/data/mm-clothing.db
 ```
 
-To back up: just copy that file somewhere safe (a USB drive, a Google
-Drive folder, etc.) — ideally after closing the server. That's the whole
-backup process, no export/import needed.
+A safety copy is saved automatically every day (to iCloud Drive on a Mac that has it, or a folder you choose with BACKUP_DIR), and
+Settings can email one. To make one by hand, copy that file somewhere safe — ideally after stopping the server.
 
 ## Try it out
 
-Once `npm run dev` is running, open a browser and hit:
+With `npm run dev` running, `http://localhost:4000/api/health` should answer `{"status":"ok",...}`.
 
-```
-http://localhost:4000/api/health
-```
-
-You should get back `{"status":"ok","time":"..."}` — confirming the
-server is alive.
-
-Everything else requires logging in first — `POST /api/auth/login` with
-the seeded `admin` / `changeme123` account, then include the returned
-token as `Authorization: Bearer <token>` on every other request. See
-`API_REFERENCE.md` for the full picture, including which modules are
-admin-only vs. open to staff too.
+Everything else needs a login: `POST /api/auth/login` with a username and password, then send the returned token as
+`Authorization: Bearer <token>` on every other request. See `API_REFERENCE.md` for the full picture, including which modules are
+admin-only and which are open to staff too.
 
 ## What's next
 

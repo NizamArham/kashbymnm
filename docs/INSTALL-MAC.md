@@ -71,6 +71,7 @@ Kash can sit behind a web server that provides the secure `https://` address (Ca
 HOST=127.0.0.1                         # only the web server on this machine may reach Kash
 TRUST_PROXY=1                          # believe the web server about who is visiting
 ALLOWED_ORIGINS=https://pos.yourshop.com
+CORS_ALLOW_LAN=0                      # stop accepting shop-network addresses
 COOKIE_SECURE=1
 ```
 
