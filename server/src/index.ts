@@ -38,6 +38,8 @@ import { startCourierSync } from "./lib/courierSync";
 import { startAutoBackup } from "./lib/autoBackup";
 import { serveClient } from "./lib/staticApp";
 import { brandingRouter } from "./routes/branding";
+import { importRouter } from "./routes/imports";
+import { requireAuth, requireRole } from "./lib/auth";
 import { APP_VERSION } from "./lib/version";
 
 const app = express();
@@ -85,6 +87,10 @@ app.use(
 // Only the shop's own app (and addresses listed in ALLOWED_ORIGINS) may use the system from a web page — see lib/security.ts.
 app.use(corsMiddleware);
 app.use(blockForeignWebsites);
+// Importing a shop's spreadsheets (Settings → Import data) sends whole files, so that one route takes a bigger body than the rest — and only
+// after the login has been checked, so nobody can make the server read a big body without signing in as an admin first.
+app.use("/api/import", requireAuth, requireRole("admin"), express.json({ limit: "12mb" }), importRouter);
+
 // Large enough for the shop's logo picture (a few hundred KB); everything else sent is tiny.
 app.use(express.json({ limit: "1mb" }));
 

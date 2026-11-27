@@ -92,6 +92,16 @@ case "${1:-help}" in
     # in this window, not as a service (Ctrl+C stops it)
     KASH_HOME="$KASH_HOME" exec /bin/bash "$KASH_HOME/app/deploy/mac/run.sh"
     ;;
+  support)
+    OUT="$KASH_HOME/support-$(date '+%Y%m%d-%H%M').txt"
+    tool support --out "$OUT" && {
+      echo
+      echo "That file has counts of your records and the end of the log — no customer details, no passwords."
+      echo "Have a look, then send it to whoever supports your Kash:"
+      echo "  $OUT"
+      open -R "$OUT" 2>/dev/null
+    }
+    ;;
   backup|reset-password|unlock|version)
     shift_cmd="$1"; shift
     tool "$shift_cmd" "$@"
@@ -109,6 +119,7 @@ Kash — looking after it from the Terminal.   (this is  $KASH_HOME/kash )
   kash open                    open it in your browser
   kash logs                    watch what it is saying (for when something is wrong)
   kash backup                  make today's backup now
+  kash support                 make a report to send when something is wrong (no customer data)
   kash reset-password <user>   a new temporary password for a login that forgot theirs
   kash unlock [<user> | --all] open logins that were locked for too many wrong passwords
   kash version

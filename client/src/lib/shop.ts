@@ -39,6 +39,8 @@ export interface ShopProfile {
   dial_code: string;
   timezone: string;
   logo: ShopLogo | null;
+  version?: string;
+  support_contact?: string | null;
   presets?: RegionPreset[];
 }
 

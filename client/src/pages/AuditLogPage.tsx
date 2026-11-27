@@ -103,6 +103,7 @@ const ACTION_META: Record<string, { label: string; icon: typeof AlertTriangle; t
   login_unlocked: { label: "Login unlocked by an admin", icon: UserCog, tone: "warning" },
   password_changed: { label: "Changed own password", icon: UserCog, tone: "neutral" },
   shop_settings_change: { label: "Changed shop settings", icon: UserCog, tone: "neutral" },
+  data_import: { label: "Imported from a spreadsheet", icon: UserCog, tone: "neutral" },
 };
 
 // Quick views over the log. An entry can sit in more than one (a refund is both a return and money).

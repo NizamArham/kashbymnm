@@ -36,6 +36,10 @@ export function errorHandler(
     return res.status(err.statusCode).json({ error: err.message, ...(err.code ? { code: err.code } : {}), ...(err.details ? { details: err.details } : {}) });
   }
 
+  // A body that is too big, or isn't valid JSON, is the sender's mistake too.
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "That is too big to send in one go." });
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "That request couldn't be read." });
+
   // A request that failed validation (a missing or badly-formed field) is the
   // caller's mistake, not a crash — say what was wrong instead of a vague 500.
   if (err instanceof ZodError) {

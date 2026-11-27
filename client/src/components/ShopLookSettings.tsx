@@ -1,5 +1,5 @@
 import { ChangeEvent, useRef, useState } from "react";
-import { Coins, ImageIcon, Pencil } from "lucide-react";
+import { Coins, ImageIcon, Info, Pencil } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { applyShop, ShopProfile, useShop, waybillPrefix } from "../lib/shop";
 import { Button, Card, Dropdown, ErrorText, FormGroup, HelperText, Input, Label, SuccessText } from "./ui";
@@ -231,6 +231,26 @@ export default function ShopLookSettings() {
           </div>
         </div>
         {logoError && <ErrorText>{logoError}</ErrorText>}
+      </Card>
+
+      <Card className="max-w-2xl mt-4">
+        <h2 className="flex items-center gap-1.5 text-base font-semibold text-gray-900">
+          <Info size={16} className="text-gray-400" />
+          About Kash
+        </h2>
+        <div className="mt-3 grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
+          <div>
+            <p className="text-xs text-gray-500">Version</p>
+            <p className="text-gray-900">{profile.version ?? "—"}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Need help?</p>
+            <p className="text-gray-900">{profile.support_contact ?? "Ask whoever set Kash up for you."}</p>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-gray-500">
+          If something is wrong, support may ask you for a report: on the computer Kash runs on, open Terminal and type <span className="rounded bg-gray-100 px-1 font-mono">~/Kash/kash support</span>. It holds no customer details and no passwords.
+        </p>
       </Card>
     </>
   );

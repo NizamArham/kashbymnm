@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PageLoader } from "../components/Loader";
 import { Building2, MapPin, Phone, Mail, Globe, Landmark, Pencil, Keyboard, DatabaseBackup, Download, Send } from "lucide-react";
 import { api, ApiRequestError, downloadFile } from "../lib/api";
@@ -8,8 +9,9 @@ import { NAV_SHORTCUTS } from "../lib/navShortcuts";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, TabToggle } from "../components/ui";
 import ReturnSplitSettings from "../components/ReturnSplitSettings";
 import ShopLookSettings from "../components/ShopLookSettings";
+import DataImport from "../components/DataImport";
 
-type SettingsTab = "business" | "returns" | "reference" | "backup";
+type SettingsTab = "business" | "import" | "returns" | "reference" | "backup";
 
 interface AutoBackupStatus {
   enabled: boolean;
@@ -74,7 +76,9 @@ const EMPTY_FORM: FormState = {
 };
 
 export default function GeneralSettingsPage() {
-  const [tab, setTab] = useState<SettingsTab>("business");
+  const [params] = useSearchParams();
+  const wanted = params.get("tab");
+  const [tab, setTab] = useState<SettingsTab>(["business", "import", "returns", "reference", "backup"].includes(wanted ?? "") ? (wanted as SettingsTab) : "business");
   const [saved, setSaved] = useState<FormState>(EMPTY_FORM);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isEditing, setIsEditing] = useState(false);
@@ -226,6 +230,7 @@ export default function GeneralSettingsPage() {
             onChange={setTab}
             options={[
               { value: "business", label: "Business Info" },
+              { value: "import", label: "Import" },
               { value: "returns", label: "Returns" },
               { value: "reference", label: "Reference" },
               { value: "backup", label: "Backup" },
@@ -375,6 +380,8 @@ export default function GeneralSettingsPage() {
       )}
       {!loading && !isEditing && <ShopLookSettings />}
         </>
+      ) : tab === "import" ? (
+        <DataImport />
       ) : tab === "returns" ? (
         <ReturnSplitSettings />
       ) : tab === "reference" ? (

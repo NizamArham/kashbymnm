@@ -3,6 +3,7 @@ import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppShell from "./components/AppShell";
 import PdfPreviewHost from "./components/PdfPreviewHost";
+import GettingStarted from "./components/GettingStarted";
 
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -51,7 +52,13 @@ import DeliveryPartnersPage from "./pages/DeliveryPartnersPage";
 function RoleAwareHome() {
   const { user } = useAuth();
   if (user?.role === "staff") return <Navigate to="/pos" replace />;
-  return <DashboardPage />;
+  // a brand-new shop first sees what to set up (it hides itself once the shop has made a sale)
+  return (
+    <>
+      <GettingStarted />
+      <DashboardPage />
+    </>
+  );
 }
 
 // The orders / payment / points histories are tabs on the customer's page now; the old addresses lead there.

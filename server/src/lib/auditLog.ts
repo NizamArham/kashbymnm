@@ -92,7 +92,8 @@ export type AuditAction =
   | "login_locked"
   | "login_unlocked"
   | "password_changed"
-  | "shop_settings_change";
+  | "shop_settings_change"
+  | "data_import";
 
 export function logAudit(
   actor: AuthUser,

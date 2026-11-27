@@ -16,7 +16,8 @@ Kash runs on one Mac in the shop. The tills, phones and laptops on the same Wi-F
    - Still blocked? Open Terminal and run `xattr -dr com.apple.quarantine ` followed by a space, then drag the folder into the Terminal window and press Return. Then double-click **Install Kash** again.
 3. It asks four things: **your shop's name**, **which country the shop is in**, **your name** and **a username**. The country sets the money (£, $, Rs., AED…), the phone code and dates for your shop — and, for Sri Lanka, the usual couriers. Press Return to accept what's suggested.
 4. At the end it shows your **first sign-in** — a username and a temporary password. **Write them down.** Your browser opens; sign in, and choose your own password straight away.
-5. Open **Admin → General settings** and fill in your shop's address, phone and bank details, and **upload your logo**. Everything printed — receipts, slips, reports, waybills — uses these. Until a bank account is entered, none is printed.
+5. Follow the **"Let's get your shop ready"** list on the home screen. It starts with **Admin → General settings**: your shop's address, phone and bank details, and your **logo**. Everything printed — receipts, slips, reports, waybills — uses these. Until a bank account is entered, none is printed.
+6. **Bring in your lists:** if your suppliers, products and customers are on a spreadsheet, **General settings → Import** loads them (it checks the file first and imports nothing unless it is all right). The **User guide** (next to this file) explains the everyday jobs.
 
 The installer puts everything in a `Kash` folder in your home folder, and sets Kash to **start by itself whenever you sign in to the Mac**.
 
@@ -40,10 +41,13 @@ Open Terminal and use the `kash` command in the Kash folder:
 | `~/Kash/kash restart` | restart it (after changing settings) |
 | `~/Kash/kash logs` | watch what it's saying — send this to support if something is wrong |
 | `~/Kash/kash backup` | make today's backup now |
+| `~/Kash/kash support` | make a report to send to support when something is wrong (no customer details, no passwords) |
 | `~/Kash/kash reset-password <username>` | a new temporary password for someone who forgot theirs |
 | `~/Kash/kash unlock --all` | open logins locked for too many wrong passwords (an admin can also do this on the Staff page) |
 
 Settings are in `~/Kash/kash.env`. Change one, then `~/Kash/kash restart`.
+
+**Support contact.** Add `SUPPORT_CONTACT=your email or phone` to `kash.env` and it appears under **General settings → Business Info → About Kash**, so your shop knows who to ask.
 
 **Time zone.** Every date and time in Kash is in your shop's time zone, daylight saving included. The installer takes it from the Mac (`TIMEZONE=Europe/London` in `kash.env`); if it isn't right, change it there — a name like `Asia/Colombo`, `America/New_York` or `Australia/Sydney` — and restart. Country, currency and phone code are changed in the app (Admin → General settings → Country and currency).
 

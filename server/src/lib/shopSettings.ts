@@ -1,6 +1,7 @@
 import { db } from "../db/connection";
 import { getSetting, setSetting } from "./appSettings";
 import { SHOP_TIMEZONE } from "./shopTime";
+import { APP_VERSION } from "./version";
 
 // WHO AND WHERE THE SHOP IS — the things that used to be fixed in the code for one shop in Sri Lanka:
 //   the shop's name and details   business_info (Settings → Business Info; printed on every receipt)
@@ -125,5 +126,6 @@ export const setOpenedYear = (year: number) => setSetting(OPENED_KEY, year);
 
 // Everything the screens need to know about the shop, in one answer.
 export function shopProfile() {
-  return { shop_name: shopName(), ...getRegion(), timezone: SHOP_TIMEZONE, logo: getLogo() };
+  // support_contact: who to ask for help — SUPPORT_CONTACT in the settings file (the seller of the program sets it: "help@example.com · +44 …")
+  return { shop_name: shopName(), ...getRegion(), timezone: SHOP_TIMEZONE, logo: getLogo(), version: APP_VERSION, support_contact: process.env.SUPPORT_CONTACT?.trim() || null };
 }

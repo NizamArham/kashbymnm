@@ -14,6 +14,7 @@ import { APP_VERSION } from "./lib/version";
 //   reset-password <username>                       a new temporary password for a login that forgot theirs (they choose their own after)
 //   unlock [<username> | --all]                     opens logins locked for too many wrong passwords
 //   backup                                          makes today's backup now (if today's isn't there yet)
+//   support [--out file]                            writes a report of how this install is doing (no customer data, no passwords) to send to support
 //   version
 //
 // None of these ever shows an existing password: a password is only ever stored scrambled. A new temporary one is shown once, here.
@@ -168,7 +169,78 @@ async function backup() {
   else console.log(`Backup saved: ${s.newest_file} in ${s.folder}.`);
 }
 
-const commands: Record<string, () => Promise<void>> = { setup, "reset-password": resetPassword, unlock, backup };
+// A report to send when something is wrong: what is installed, whether the database is healthy, how backups are doing, the settings with
+// every secret blanked, and the end of the log. It holds counts of records, never the records themselves, and no passwords.
+async function support() {
+  await prepareDatabase();
+  const os = await import("os");
+  const { backupStatus } = await import("./lib/autoBackup");
+  const { SHOP_TIMEZONE, shopNowText } = await import("./lib/shopTime");
+  const { shopProfile } = await import("./lib/shopSettings");
+
+  const lines: string[] = [];
+  const say = (s = "") => lines.push(s);
+  const configPath = process.env.DOTENV_CONFIG_PATH;
+
+  say("KASH SUPPORT REPORT");
+  say(`Made:        ${new Date().toISOString()}  (shop time ${shopNowText()}, ${SHOP_TIMEZONE})`);
+  say(`Kash:        ${APP_VERSION}`);
+  say(`Computer:    ${os.platform()} ${os.release()} ${os.arch()}, Node ${process.version}`);
+  say(`Data folder: ${DATA_DIR}`);
+  const shop = shopProfile();
+  say(`Shop:        ${shop.shop_name || "(no name)"} — ${shop.country}, ${shop.currency_symbol} ${shop.currency_code}, phone code ${shop.dial_code}`);
+
+  say("");
+  say("DATABASE");
+  const dbFile = path.join(DATA_DIR, "mm-clothing.db");
+  try {
+    say(`  size:      ${(fs.statSync(dbFile).size / 1048576).toFixed(1)} MB`);
+  } catch {
+    say("  size:      (not found)");
+  }
+  say(`  integrity: ${db.pragma("integrity_check", { simple: true })}`);
+  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as { name: string }[];
+  const counts = tables.map((t) => `${t.name}=${(db.prepare(`SELECT COUNT(*) AS n FROM "${t.name}"`).get() as { n: number }).n}`);
+  say(`  records:   ${counts.join("  ")}`);
+
+  say("");
+  say("BACKUPS");
+  const b = backupStatus();
+  say(`  folder:    ${b.folder ?? "(switched off)"}`);
+  say(`  copies:    ${b.count}, newest ${b.newest_file ?? "none"}${b.newest_at ? ` (${b.newest_at})` : ""}`);
+  say(`  last error: ${b.last_error ?? "none"}`);
+
+  say("");
+  say("SETTINGS (secrets blanked)");
+  if (configPath && fs.existsSync(configPath)) {
+    for (const raw of fs.readFileSync(configPath, "utf8").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq < 0) continue;
+      const key = line.slice(0, eq);
+      const value = line.slice(eq + 1);
+      say(`  ${key}=${/PASS|SECRET|TOKEN|KEY|USER|EMAIL|MAIL/i.test(key) ? (value ? "(set)" : "(empty)") : value}`);
+    }
+  } else say("  (no settings file found)");
+
+  say("");
+  say("LAST LINES OF THE LOG");
+  const logFile = configPath ? path.join(path.dirname(configPath), "logs", "server.log") : null;
+  if (logFile && fs.existsSync(logFile)) {
+    const tail = fs.readFileSync(logFile, "utf8").split(/\r?\n/).slice(-200);
+    for (const l of tail) say("  " + l);
+  } else say("  (no log file found)");
+
+  const out = flag("out");
+  const text = lines.join("\n") + "\n";
+  if (out) {
+    fs.writeFileSync(out, text);
+    console.log(`Saved: ${out}`);
+  } else process.stdout.write(text);
+}
+
+const commands: Record<string, () => Promise<void>> = { setup, "reset-password": resetPassword, unlock, backup, support };
 
 (async () => {
   if (cmd === "version" || cmd === "--version") {
@@ -177,7 +249,7 @@ const commands: Record<string, () => Promise<void>> = { setup, "reset-password":
   }
   const run = cmd ? commands[cmd] : undefined;
   if (!run) {
-    console.log("Commands: setup | reset-password <username> | unlock [<username> | --all] | backup | version");
+    console.log("Commands: setup | reset-password <username> | unlock [<username> | --all] | backup | support | version");
     process.exitCode = cmd ? 1 : 0;
     return;
   }

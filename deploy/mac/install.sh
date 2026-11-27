@@ -166,6 +166,9 @@ PORT=$PORT
 # Found from this Mac. A name like Asia/Colombo, Europe/London or America/New_York.
 TIMEZONE=$(detect_timezone)
 
+# Who to ask for help — shown to everyone under General settings → Business Info → About Kash. Fill this in if you support this install.
+#SUPPORT_CONTACT=
+
 # Where the shop's data lives, and where a safety copy is saved every day (the newest 30 days are kept).
 DATA_DIR=$KASH_HOME/data
 BACKUP_DIR=$BACKUPS

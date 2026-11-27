@@ -42,6 +42,13 @@ KASH_HOME=/some/scratch/folder/home KASH_LABEL=com.kash.scratchtest ./install.sh
 - **Before starting a scratch copy, edit its `kash.env`: `BACKUP_DIR=off`.** On a Mac with iCloud Drive the installer points backups at *iCloud Drive/Kash Backups/<install folder name>* — a folder of its own, so it can't clash with another install. (Releases before 2026-11-27 pointed straight at *Kash Backups*, the same folder a development copy writes to with the same file names: an installed copy that saved its day's file first would make the other skip its backup. If you have such an install, set its `BACKUP_DIR` to `off` or to its own folder in `kash.env` and `kash restart`.)
 - Compare a fresh install's database with a real one: a fresh install gets its tables from `server/src/db/schema.sql` plus each module's own start-up migration. Anything created only by a one-off migrate script or only when a screen is first opened is missing on a new install (that is how the three courier tables were found).
 
+## Getting a shop's data in, and looking after it
+
+- **Import** (Settings → Import; `lib/dataImport.ts`, `routes/imports.ts`): suppliers, customers, and products-with-opening-stock from CSV, with a template for each. Checked first, imported all-or-nothing, with a safety copy of the database before each (`data/before-import-*.db`, newest five kept). Opening stock becomes one paid "opening stock" purchase per supplier plus one piece per unit (own SKU and barcode), and the categories join the app's category list. Cash book is not touched. Opening cash/bank balances are a separate small form.
+- **Getting started** card on the home screen (`routes/appSettings.ts` `/getting-started`): shown to admins of a shop with no sales yet, hidden once they sell or hide it.
+- **`kash support`** (`cli.ts support`): writes a report — versions, database integrity, record *counts*, backup status, settings with secrets blanked, last 200 log lines. `SUPPORT_CONTACT` in `kash.env` is shown in Settings → About Kash.
+- The papers for selling it (pricing options, licence terms, privacy notice, support policy) are drafts in `docs/business/`; they are not part of a release.
+
 ## Making it fit a shop
 
 Nothing about one shop is built into the program any more. Where each thing lives:

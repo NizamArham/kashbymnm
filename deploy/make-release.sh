@@ -45,6 +45,7 @@ cp -R "$WORK/deploy/mac" "$PKG/deploy/mac"
 cp "$WORK/deploy/mac/install.sh" "$PKG/install.sh"
 cp "$WORK/deploy/mac/Install Kash.command" "$PKG/Install Kash.command"
 cp "$WORK/docs/INSTALL-MAC.md" "$PKG/READ ME FIRST.md"
+cp "$WORK/docs/USER-GUIDE.md" "$PKG/USER GUIDE.md"
 echo "$VERSION ($COMMIT, built $(date '+%Y-%m-%d'))" > "$PKG/VERSION"
 chmod +x "$PKG/install.sh" "$PKG/Install Kash.command" "$PKG/deploy/mac/run.sh" "$PKG/deploy/mac/kash" "$PKG/deploy/mac/uninstall.sh" "$PKG/deploy/mac/install.sh"
 
