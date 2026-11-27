@@ -38,6 +38,8 @@ mkdir -p "$PKG/server" "$PKG/client" "$PKG/deploy"
 cp "$WORK/server/package.json" "$WORK/server/package-lock.json" "$PKG/server/"
 cp -R "$WORK/server/dist" "$PKG/server/dist"
 find "$PKG/server/dist" -name '*.map' -delete
+# one-off scripts that belong to the first shop's own history (opening-stock imports, old migrations, the developer seed): not part of a release
+rm -f "$PKG/server/dist/db/"import-*.js "$PKG/server/dist/db/"migrate-*.js "$PKG/server/dist/db/seed.js"
 cp -R "$WORK/client/dist" "$PKG/client/dist"
 cp -R "$WORK/deploy/mac" "$PKG/deploy/mac"
 cp "$WORK/deploy/mac/install.sh" "$PKG/install.sh"

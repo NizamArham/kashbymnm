@@ -1,4 +1,4 @@
--- M&M Clothing — Database Schema (SQLite)
+-- Kash — Database Schema (SQLite)
 -- Matches SCHEMA_DESIGN.md v2. Single branch, no inventory ledger,
 -- products/inventory split, customer_addresses, inventory_id on sale_items.
 

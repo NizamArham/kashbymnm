@@ -1,7 +1,7 @@
 {
   "name": "mm-clothing-server",
   "version": "1.0.0",
-  "description": "M&M Clothing internal management system - backend API",
+  "description": "Kash — shop management system (server)",
   "main": "dist/index.js",
   "type": "commonjs",
   "scripts": {

@@ -44,8 +44,8 @@ export type CustomerGender = "male" | "female" | "unspecified";
 
 const GENDER_LETTER: Record<CustomerGender, string> = { male: "M", female: "F", unspecified: "U" };
 
-// The year the shop opened is "Year 1" for the customer-code shop-year digit below (2024 for M&M Clothing; a new shop's setup records its
-// own — see getOpenedYear). A single digit only covers years 1-9; after that the digit needs to become 2 digits (or switch to a letter) —
+// The year the shop opened is "Year 1" for the customer-code shop-year digit below (2024 for the shop this was first built for; a new shop's
+// setup records its own — see getOpenedYear). A single digit only covers years 1-9; after that the digit needs to become 2 digits (or switch to a letter) —
 // a one-time format bump, same kind of change as this feature itself.
 
 // Format: C{shopYear}{MM}{sequence}{GenderLetter}, e.g. C3090001M — the

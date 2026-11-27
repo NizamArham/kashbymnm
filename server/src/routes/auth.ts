@@ -25,7 +25,7 @@ import {
 
 export const authRouter = Router();
 
-// The very first account ever created for this shop (Nizam Arham) — the
+// The very first account ever created for this shop — the
 // actual owner's login. Hardcoded so it can never be demoted or deleted
 // through the app, no matter who else becomes an admin later.
 const PROTECTED_ADMIN_ID = 1;
