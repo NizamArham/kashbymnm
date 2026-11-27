@@ -39,7 +39,7 @@ KASH_HOME=/some/scratch/folder/home KASH_LABEL=com.kash.scratchtest ./install.sh
 ```
 
 - `--no-service` skips the launch service (run it with `<home>/kash run`). Leave it off to test the service too — then use a throwaway `KASH_LABEL` and finish with `<home>/kash uninstall`.
-- **Before starting a scratch copy, edit its `kash.env`: `BACKUP_DIR=off`.** On a Mac with iCloud Drive the installer points backups at *iCloud Drive/Kash Backups*, which is also where the live copy writes (same file names), and a test copy would use up the day's file.
+- **Before starting a scratch copy, edit its `kash.env`: `BACKUP_DIR=off`.** On a Mac with iCloud Drive the installer points backups at *iCloud Drive/Kash Backups/<install folder name>* — a folder of its own, so it can't clash with another install. (Releases before 2026-11-27 pointed straight at *Kash Backups*, the same folder a development copy writes to with the same file names: an installed copy that saved its day's file first would make the other skip its backup. If you have such an install, set its `BACKUP_DIR` to `off` or to its own folder in `kash.env` and `kash restart`.)
 - Compare a fresh install's database with a real one: a fresh install gets its tables from `server/src/db/schema.sql` plus each module's own start-up migration. Anything created only by a one-off migrate script or only when a screen is first opened is missing on a new install (that is how the three courier tables were found).
 
 ## Making it fit a shop

@@ -49,7 +49,7 @@ Settings are in `~/Kash/kash.env`. Change one, then `~/Kash/kash restart`.
 
 ## Backups
 
-A copy of the data is saved **every day** (the newest 30 are kept) — to **iCloud Drive → Kash Backups** if this Mac uses iCloud Drive, otherwise to `~/Kash/backups`. The exact place is printed at the end of the install and shown in Settings. Each copy is checked after it's made.
+A copy of the data is saved **every day** (the newest 30 are kept) — to **iCloud Drive → Kash Backups → Kash** if this Mac uses iCloud Drive, otherwise to `~/Kash/backups`. The exact place is printed at the end of the install and shown in Settings. Each copy is checked after it's made.
 
 A backup on the same Mac is not enough if the Mac is lost or broken: also copy the backup folder to a USB drive now and then, or use the iCloud location. To use another place, change `BACKUP_DIR` in `kash.env`.
 

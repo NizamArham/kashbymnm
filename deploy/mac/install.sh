@@ -150,9 +150,11 @@ if [ ! -f "$KASH_HOME/kash.env" ]; then
   fi
   port_free "$PORT" || fail "Port $PORT is already in use by something else. Run the installer again with a free one:  ./install.sh --port 4100"
 
-  # Where the daily backups go: iCloud Drive if this Mac has it (it copies itself off the Mac), else a folder here.
+  # Where the daily backups go: iCloud Drive if this Mac has it (it copies itself off the Mac), else a folder here. In iCloud each install
+  # gets a folder of its own (named after its install folder), so two copies of Kash on one Mac — or one beside a development copy that
+  # writes straight into "Kash Backups" — can never save over each other's daily file.
   ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-  if [ -d "$ICLOUD" ]; then BACKUPS="$ICLOUD/Kash Backups"; else BACKUPS="$KASH_HOME/backups"; fi
+  if [ -d "$ICLOUD" ]; then BACKUPS="$ICLOUD/Kash Backups/$(basename "$KASH_HOME")"; else BACKUPS="$KASH_HOME/backups"; fi
 
   cat > "$KASH_HOME/kash.env" <<EOF
 # Kash settings. After changing anything here, run:  ~/Kash/kash restart
