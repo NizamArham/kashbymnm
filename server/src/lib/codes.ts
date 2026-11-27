@@ -1,4 +1,5 @@
 import { db } from "../db/connection";
+import { getOpenedYear } from "./shopSettings";
 
 /**
  * Generates the next sequential code for a given prefix by looking at the
@@ -43,12 +44,9 @@ export type CustomerGender = "male" | "female" | "unspecified";
 
 const GENDER_LETTER: Record<CustomerGender, string> = { male: "M", female: "F", unspecified: "U" };
 
-// M&M Clothing opened in 2024 — "Year 1" for the customer-code shop-year
-// digit below. A single digit only covers years 1-9 (2024-2032); if the
-// shop's still running in 2033, that digit needs to become 2 digits (or
-// switch to a letter) — a one-time format bump, same kind of change as
-// this feature itself.
-const SHOP_EPOCH_YEAR = 2024;
+// The year the shop opened is "Year 1" for the customer-code shop-year digit below (2024 for M&M Clothing; a new shop's setup records its
+// own — see getOpenedYear). A single digit only covers years 1-9; after that the digit needs to become 2 digits (or switch to a letter) —
+// a one-time format bump, same kind of change as this feature itself.
 
 // Format: C{shopYear}{MM}{sequence}{GenderLetter}, e.g. C3090001M — the
 // single leading digit is the shop's OWN age (2024 = year 1, 2025 = year
@@ -64,7 +62,7 @@ const SHOP_EPOCH_YEAR = 2024;
 // below requires a fixed run of digits right after "C" with no dash, so
 // those are safely skipped rather than mismatched.
 export function nextCustomerCode(gender: CustomerGender, joinedAt: Date = new Date()): string {
-  const shopYear = joinedAt.getFullYear() - SHOP_EPOCH_YEAR + 1;
+  const shopYear = joinedAt.getFullYear() - getOpenedYear() + 1;
   const mm = String(joinedAt.getMonth() + 1).padStart(2, "0");
 
   const rows = db.prepare(`SELECT customer_code FROM customers WHERE customer_code LIKE 'C%'`).all() as {
@@ -147,8 +145,8 @@ export function nextInvoiceCode(category: InvoiceCategory): string {
 function currentDayPart(): string {
   const { day360 } = db
     .prepare(
-      `SELECT (CAST(strftime('%m', 'now', '+330 minutes') AS INTEGER) - 1) * 30
-              + CAST(strftime('%d', 'now', '+330 minutes') AS INTEGER) AS day360`
+      `SELECT (CAST(strftime('%m', shop_now()) AS INTEGER) - 1) * 30
+              + CAST(strftime('%d', shop_now()) AS INTEGER) AS day360`
     )
     .get() as { day360: number };
   return String(day360).padStart(3, "0");

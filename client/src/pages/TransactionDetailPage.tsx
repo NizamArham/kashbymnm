@@ -5,6 +5,7 @@ import { PageLoader } from "../components/Loader";
 import { api, ApiRequestError } from "../lib/api";
 import { Card, PageHeader, Badge, ErrorText, RefLink, Button } from "../components/ui";
 import { formatDateTime } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 interface TransactionDetail {
   id: number;
@@ -25,7 +26,7 @@ interface TransactionDetail {
 }
 
 const words = (s: string | null) => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "—");
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 // One cash book transaction on a page of its own: how much, when, how it was paid, who the money went to or came from, which purchase or
 // invoice it was against, the note on it, and where the cash book stood right after it.

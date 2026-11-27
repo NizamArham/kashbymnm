@@ -25,7 +25,7 @@ type Status = (typeof STATUSES)[number];
 const STATUS_WORDS: Record<Status, string> = { present: "present", absent: "absent", half_day: "a half day", leave: "on leave" };
 
 // The shop's clock (UTC+5:30), as YYYY-MM-DD.
-const todayShop = () => (db.prepare(`SELECT date('now', '+330 minutes') AS d`).get() as { d: string }).d;
+const todayShop = () => (db.prepare(`SELECT shop_today() AS d`).get() as { d: string }).d;
 const isRealDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -64,7 +64,7 @@ attendanceRouter.post(
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(user_id, attendance_date)
        DO UPDATE SET status = excluded.status, marked_by = excluded.marked_by,
-                     notes = excluded.notes, marked_at = datetime('now', '+330 minutes')`
+                     notes = excluded.notes, marked_at = shop_now()`
     ).run(data.user_id, data.attendance_date, data.status, req.user!.id, data.notes || null);
 
     logAudit(req.user!, "attendance_mark", "staff", user.id, `Marked ${user.name} ${STATUS_WORDS[data.status]} for ${longDate(data.attendance_date)}${data.notes ? ` — ${data.notes}` : ""}`);

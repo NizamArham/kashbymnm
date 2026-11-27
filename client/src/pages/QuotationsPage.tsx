@@ -10,6 +10,7 @@ import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsMo
 import { hasDraftInProgress } from "../lib/posDraft";
 import { useConfirm } from "../components/Feedback";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 function isExpired(sale: Sale): boolean {
   return !!sale.quotation_valid_until && new Date(sale.quotation_valid_until) < new Date();
@@ -185,7 +186,7 @@ export default function QuotationsPage() {
                     <Td>{formatDateTime(q.date)}</Td>
                     <Td>{q.customer_name ?? "Walk-in"}</Td>
                     <Td>{typeLabel(q)}</Td>
-                    <Td align="right">Rs. {q.total.toLocaleString()}</Td>
+                    <Td align="right">{cur()}{q.total.toLocaleString()}</Td>
                     <Td>
                       {q.quotation_valid_until ? formatDateTime(q.quotation_valid_until) : "—"}
                       {q.hold_until && <span className="block text-xs text-gray-500">pieces held</span>}
@@ -213,7 +214,7 @@ export default function QuotationsPage() {
                   <div className="flex-shrink-0">{statusBadge(q)}</div>
                 </div>
                 <RowCardStats>
-                  <RowCardStat label="Total" value={`Rs. ${q.total.toLocaleString()}`} />
+                  <RowCardStat label="Total" value={`${cur()}${q.total.toLocaleString()}`} />
                   <RowCardStat label="Pay by" value={`${q.quotation_valid_until ? formatDate(q.quotation_valid_until) : "—"}${q.hold_until ? " · pieces held" : ""}`} />
                 </RowCardStats>
                 <div className="mt-3 flex justify-end border-t border-gray-100 pt-3">{rowActions(q)}</div>

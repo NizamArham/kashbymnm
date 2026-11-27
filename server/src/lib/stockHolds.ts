@@ -16,12 +16,12 @@ if (!(db.prepare(`PRAGMA table_info(inventory)`).all() as { name: string }[]).so
 // True for a piece that is held RIGHT NOW: the hold hasn't run out and the payment request it was made for is still open.
 // Written for a query that selects FROM inventory.
 export const HELD_SQL = `(inventory.held_for_sale_id IS NOT NULL
-  AND inventory.held_until > datetime('now', '+330 minutes')
+  AND inventory.held_until > shop_now()
   AND EXISTS (SELECT 1 FROM sales hs WHERE hs.id = inventory.held_for_sale_id AND hs.status = 'quotation'))`;
 
 // When "today" ends, shop time: 23:59:59 of today, or of a later day.
 export function endOfDay(daysAhead = 0): string {
-  const row = db.prepare(`SELECT date('now', '+330 minutes', '+' || ? || ' days') || ' 23:59:59' AS t`).get(daysAhead) as { t: string };
+  const row = db.prepare(`SELECT date(shop_today(), '+' || ? || ' days') || ' 23:59:59' AS t`).get(daysAhead) as { t: string };
   return row.t;
 }
 

@@ -39,7 +39,7 @@ const tables = (sfx: string) => `
     count_started_at TEXT,
     -- things worth saying about this count ("1 sold while you were counting", "found 1 you were looking for")
     note TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes'))
+    created_at TEXT NOT NULL DEFAULT (shop_now())
   );
   CREATE TABLE IF NOT EXISTS stock_recount_lines${sfx} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,7 +92,7 @@ const sqlOf = (name: string) => (db.prepare(`SELECT sql FROM sqlite_master WHERE
 
 // The Monday of this week, shop time (Sri Lanka). A week runs Monday to Sunday.
 export function thisWeekStart(): string {
-  return (db.prepare(`SELECT date('now', '+330 minutes', 'weekday 0', '-6 days') AS d`).get() as { d: string }).d;
+  return (db.prepare(`SELECT date(shop_today(), 'weekday 0', '-6 days') AS d`).get() as { d: string }).d;
 }
 
 const COUNTED = `('matched', 'needs_review', 'looking', 'resolved')`;
@@ -252,7 +252,7 @@ export function settleRecount(id: number) {
   else if (lines.some((l) => lineRemaining(l) > 0)) status = "looking";
   else status = different.length > 0 ? "resolved" : "matched";
   db.prepare(
-    `UPDATE stock_recounts SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN COALESCE(resolved_at, datetime('now', '+330 minutes')) ELSE NULL END WHERE id = ?`
+    `UPDATE stock_recounts SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN COALESCE(resolved_at, shop_now()) ELSE NULL END WHERE id = ?`
   ).run(status, status, id);
 }
 
@@ -263,7 +263,7 @@ export function markFound(line: LineRow, qty: number, note?: string) {
   const take = Math.min(qty, remaining);
   const left = remaining - take;
   db.prepare(
-    `UPDATE stock_recount_lines SET found = found + ?, found_at = datetime('now', '+330 minutes'),
+    `UPDATE stock_recount_lines SET found = found + ?, found_at = shop_now(),
        resolved_note = COALESCE(?, resolved_note),
        resolution = CASE WHEN ? = 0 THEN (CASE WHEN written_off > 0 THEN 'written_off' ELSE 'found' END) ELSE 'looking' END
      WHERE id = ?`

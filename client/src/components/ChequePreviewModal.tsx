@@ -4,6 +4,7 @@ import { RotateCcw, Landmark } from "lucide-react";
 import { ChequeInfo } from "../lib/types";
 import { amountInWords } from "../lib/amountInWords";
 import { Badge, BadgeTone, Button, Modal } from "./ui";
+import { currencyName, sym } from "../lib/shop";
 
 // Deterministic, no DOM measurement needed — greedily fills line 1 up to
 // a character budget, the rest goes to line 2 (truncated as a last
@@ -263,7 +264,7 @@ export default function ChequePreviewModal({
                 <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 flex-shrink-0">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 border-b border-gray-400 pb-1">
-                      <span className="text-xs text-gray-500 flex-shrink-0">Rupees</span>
+                      <span className="text-xs text-gray-500 flex-shrink-0">{currencyName()}</span>
                       <span className="text-xs sm:text-sm text-gray-800 italic truncate">
                         {wordsLine2 ? `**${wordsLine1}` : `**${wordsLine1}**`}
                       </span>
@@ -275,7 +276,7 @@ export default function ChequePreviewModal({
                     </div>
                   </div>
                   <div className="flex-shrink-0">
-                    <p className="text-xs text-gray-500 mb-1">Rs</p>
+                    <p className="text-xs text-gray-500 mb-1">{sym().replace(/\.$/, "")}</p>
                     <div className="w-full sm:w-44 h-[52px] border border-gray-300 rounded-sm flex items-center justify-center px-2 py-1">
                       <span className="text-sm sm:text-base font-mono font-semibold text-gray-900 text-center leading-tight">
                         <span className="whitespace-nowrap">**</span>

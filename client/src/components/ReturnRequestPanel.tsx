@@ -8,6 +8,7 @@ import DecisionBox from "./DecisionBox";
 import RefundMethodPicker, { useCustomerBankAccounts } from "./RefundMethodPicker";
 import { BankDetails, oneTimeBody } from "./AddBankAccountForm";
 import { RefLink } from "./ui";
+import { cur } from "../lib/shop";
 
 // One in-store return request in full: what it is, who asked and why, how it was decided — and, while it is still pending, the form to
 // approve or decline it. Shared by the Returns list (click a row) and the To approve list.
@@ -79,12 +80,12 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
         <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
           {onlyCancelsDebt(r) ? (
             <>
-              <p className="font-medium text-gray-900">Rs. {(r.owed_cleared ?? 0).toLocaleString()} comes off what the customer owes on {r.invoice}.</p>
+              <p className="font-medium text-gray-900">{cur()}{(r.owed_cleared ?? 0).toLocaleString()} comes off what the customer owes on {r.invoice}.</p>
               <p className="mt-0.5 text-gray-500">Nothing was paid for it, so nothing is paid back and no store credit is given.</p>
             </>
           ) : (
             <>
-              <p className="font-medium text-gray-900">Rs. {(r.owed_cleared ?? 0).toLocaleString()} comes off what the customer still owes; Rs. {(r.paid_part ?? 0).toLocaleString()} was paid for.</p>
+              <p className="font-medium text-gray-900">{cur()}{(r.owed_cleared ?? 0).toLocaleString()} comes off what the customer still owes; {cur()}{(r.paid_part ?? 0).toLocaleString()} was paid for.</p>
               <p className="mt-0.5 text-gray-500">
                 Only the paid part goes back, as {r.resolution === "refund" ? "a refund" : "store credit"}.
               </p>
@@ -110,14 +111,14 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
           {r.status === "approved" && r.resolution === "refund" && (
             <div>
               <p className="text-xs text-gray-500">Refund amount</p>
-              <p className="font-semibold text-gray-900">{(r.refund_amount ?? 0) > 0 ? `Rs. ${(r.refund_amount ?? 0).toLocaleString()}` : "Nothing paid back"}</p>
+              <p className="font-semibold text-gray-900">{(r.refund_amount ?? 0) > 0 ? `${cur()}${(r.refund_amount ?? 0).toLocaleString()}` : "Nothing paid back"}</p>
             </div>
           )}
           {r.status === "approved" && r.resolution === "store_credit_exchange" && (
             <div>
               <p className="text-xs text-gray-500">Store credit granted</p>
               <p className="font-semibold text-gray-900">
-                {(r.credit_granted ?? r.unit_price) > 0 ? `Rs. ${(r.credit_granted ?? r.unit_price).toLocaleString()}` : "None — nothing was paid for it"}
+                {(r.credit_granted ?? r.unit_price) > 0 ? `${cur()}${(r.credit_granted ?? r.unit_price).toLocaleString()}` : "None — nothing was paid for it"}
                 {(r.credit_granted ?? r.unit_price) > 0 && r.credit_expiry_days ? ` — expires in ${r.credit_expiry_days} days` : ""}
               </p>
             </div>
@@ -125,7 +126,7 @@ export default function ReturnRequestPanel({ r, onChanged }: { r: ReturnRequest;
           {r.status === "approved" && (r.written_off ?? 0) > 0 && (
             <div>
               <p className="text-xs text-gray-500">Came off what they owe</p>
-              <p className="font-semibold text-gray-900">Rs. {(r.written_off ?? 0).toLocaleString()}</p>
+              <p className="font-semibold text-gray-900">{cur()}{(r.written_off ?? 0).toLocaleString()}</p>
             </div>
           )}
         </div>

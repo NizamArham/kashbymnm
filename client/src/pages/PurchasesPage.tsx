@@ -34,6 +34,7 @@ import {
 } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
 import AccountChooser, { PayoutAccountBody } from "../components/AccountChooser";
+import { cur, sym, shopName } from "../lib/shop";
 
 type PurchasesTab = "record" | "pending" | "history" | "returns";
 type PurchaseSortKey = "code" | "date" | "supplier" | "total_cost" | "paid";
@@ -275,7 +276,7 @@ export default function PurchasesPage() {
       });
       const creditNote =
         result.credit_applied > 0
-          ? ` Rs. ${result.credit_applied.toLocaleString()} of this supplier's credit was applied automatically.`
+          ? ` ${cur()}${result.credit_applied.toLocaleString()} of this supplier's credit was applied automatically.`
           : "";
       setFormSuccess(
         `Recorded as ${result.purchase_code} — pending.${creditNote} Sort it into real products from Add Product or Manage Products' restock, then come back here and mark it fully sorted once everything's entered.`
@@ -417,7 +418,7 @@ export default function PurchasesPage() {
 
     const rangeLabel = rangeLabelFor(historyStart, historyEnd);
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Purchases Report",
+      headerLabel: `${shopName()} — Purchases Report`,
       headerFields: [
         { label: "Report", value: "Purchases" },
         { label: "Period", value: rangeLabel },
@@ -437,15 +438,15 @@ export default function PurchasesPage() {
           p.purchase_code,
           p.purchase_date.slice(0, 10),
           p.supplier_name,
-          `Rs. ${p.total_cost.toLocaleString()}`,
-          `Rs. ${p.amount_paid.toLocaleString()}`,
+          `${cur()}${p.total_cost.toLocaleString()}`,
+          `${cur()}${p.amount_paid.toLocaleString()}`,
           p.payment_status,
         ],
       })),
       totalSummary: {
         label: "Total cost",
-        amount: `Rs. ${totalCost.toLocaleString()}`,
-        note: `Rs. ${totalPaid.toLocaleString()} paid`,
+        amount: `${cur()}${totalCost.toLocaleString()}`,
+        note: `${cur()}${totalPaid.toLocaleString()} paid`,
       },
       filename: buildReportFilename("Purchases", `${historyStart || "all"}-to-${historyEnd || "now"}`),
     });
@@ -659,17 +660,17 @@ export default function PurchasesPage() {
 
           <div className="flex justify-between text-sm font-semibold bg-gray-50 rounded-lg px-3 py-2 mb-3">
             <span>Goods total (owed to supplier)</span>
-            <span>Rs. {goodsTotal.toLocaleString()}</span>
+            <span>{cur()}{goodsTotal.toLocaleString()}</span>
           </div>
 
           {availableCredit > 0 && (
             <p className="text-xs text-gray-500 mb-3 border border-gray-200 rounded-lg px-3 py-2">
-              Rs. {availableCredit.toLocaleString()} supplier credit will be applied automatically.
+              {cur()}{availableCredit.toLocaleString()} supplier credit will be applied automatically.
             </p>
           )}
 
           <FormGroup>
-            <Label>Amount paid to supplier now (Rs.)</Label>
+            <Label>Amount paid to supplier now ({sym()})</Label>
             <MoneyInput value={amountPaid} onChange={setAmountPaid} placeholder="0" />
           </FormGroup>
 
@@ -701,7 +702,7 @@ export default function PurchasesPage() {
                     what="payment"
                     summary={{
                       name: suppliers.find((s) => String(s.id) === supplierId)?.name ?? "Supplier",
-                      lines: [`Paying Rs. ${(parseFloat(amountPaid) || 0).toLocaleString()}`, "By bank transfer"],
+                      lines: [`Paying ${cur()}${(parseFloat(amountPaid) || 0).toLocaleString()}`, "By bank transfer"],
                     }}
                     onChange={(a) => {
                       setPayoutAccount(a);
@@ -753,7 +754,7 @@ export default function PurchasesPage() {
                             #{chequeMatch.cheque_number} — {chequeMatch.bank_name}
                           </p>
                           <p className="text-xs text-gray-500 mt-0.5">
-                            Rs. {chequeMatch.amount.toLocaleString()} from {chequeMatch.customer_name} ({chequeMatch.customer_code})
+                            {cur()}{chequeMatch.amount.toLocaleString()} from {chequeMatch.customer_name} ({chequeMatch.customer_code})
                           </p>
                         </div>
                       )}
@@ -834,7 +835,7 @@ export default function PurchasesPage() {
             <button onClick={addExpense} className="text-xs text-gray-500 hover:text-black">
               + Add an expense
             </button>
-            {expensesTotal > 0 && <p className="text-xs text-gray-500 mt-2">Other costs total: Rs. {expensesTotal.toLocaleString()}</p>}
+            {expensesTotal > 0 && <p className="text-xs text-gray-500 mt-2">Other costs total: {cur()}{expensesTotal.toLocaleString()}</p>}
           </div>
 
           <FormGroup>
@@ -912,8 +913,8 @@ export default function PurchasesPage() {
                       <tr key={line.id} className={line.is_fulfilled ? "opacity-50" : ""}>
                         <Td className={line.is_fulfilled ? "line-through" : ""}>{line.description}</Td>
                         <Td align="right">{line.quantity}</Td>
-                        <Td align="right">Rs. {line.unit_cost.toLocaleString()}</Td>
-                        <Td align="right">Rs. {(line.quantity * line.unit_cost).toLocaleString()}</Td>
+                        <Td align="right">{cur()}{line.unit_cost.toLocaleString()}</Td>
+                        <Td align="right">{cur()}{(line.quantity * line.unit_cost).toLocaleString()}</Td>
                         <Td>
                           {line.is_fulfilled ? (
                             <span className="text-xs font-medium border border-gray-300 rounded-full px-2.5 py-1">sorted</span>
@@ -936,7 +937,7 @@ export default function PurchasesPage() {
                       <div className={`min-w-0 ${line.is_fulfilled ? "line-through" : ""}`}>
                         <p className="text-sm text-gray-900 truncate">{line.description}</p>
                         <p className="text-xs text-gray-500">
-                          {line.quantity} × Rs. {line.unit_cost.toLocaleString()} = Rs. {(line.quantity * line.unit_cost).toLocaleString()}
+                          {line.quantity} × {cur()}{line.unit_cost.toLocaleString()} = {cur()}{(line.quantity * line.unit_cost).toLocaleString()}
                         </p>
                       </div>
                       {line.is_fulfilled ? (
@@ -951,7 +952,7 @@ export default function PurchasesPage() {
                 <div className="flex justify-between text-sm font-medium mt-2 pt-2 border-t border-amber-200">
                   <span>Goods total / Paid</span>
                   <span>
-                    Rs. {p.total_cost.toLocaleString()} / Rs. {p.amount_paid.toLocaleString()}
+                    {cur()}{p.total_cost.toLocaleString()} / {cur()}{p.amount_paid.toLocaleString()}
                   </span>
                 </div>
               </Card>
@@ -1039,8 +1040,8 @@ export default function PurchasesPage() {
                         <Td>{p.purchase_code}</Td>
                         <Td>{formatDate(p.purchase_date)}</Td>
                         <Td>{p.supplier_name}</Td>
-                        <Td align="right">Rs. {p.total_cost.toLocaleString()}</Td>
-                        <Td align="right">Rs. {p.amount_paid.toLocaleString()}</Td>
+                        <Td align="right">{cur()}{p.total_cost.toLocaleString()}</Td>
+                        <Td align="right">{cur()}{p.amount_paid.toLocaleString()}</Td>
                         <Td>{statusBadge(p.payment_status)}</Td>
                         <Td>
                           {isWithinEditWindow(p.purchase_date) && (
@@ -1079,8 +1080,8 @@ export default function PurchasesPage() {
                     </div>
 
                     <RowCardStats>
-                      <RowCardStat label="Total cost" value={`Rs. ${p.total_cost.toLocaleString()}`} />
-                      <RowCardStat label="Paid" value={`Rs. ${p.amount_paid.toLocaleString()}`} />
+                      <RowCardStat label="Total cost" value={`${cur()}${p.total_cost.toLocaleString()}`} />
+                      <RowCardStat label="Paid" value={`${cur()}${p.amount_paid.toLocaleString()}`} />
                     </RowCardStats>
 
                     {isWithinEditWindow(p.purchase_date) && (
@@ -1174,7 +1175,7 @@ export default function PurchasesPage() {
                           .filter((l: any) => l.quantity > 0)
                           .map((l: any) => ({
                             value: String(l.id),
-                            label: `${l.description} — ${l.quantity} pcs remaining @ Rs. ${l.unit_cost.toLocaleString()}`,
+                            label: `${l.description} — ${l.quantity} pcs remaining @ ${cur()}${l.unit_cost.toLocaleString()}`,
                           }))}
                       />
                     </FormGroup>
@@ -1190,7 +1191,7 @@ export default function PurchasesPage() {
                         />
                         {returnLineQtyNum > 0 && (
                           <p className="text-xs text-gray-500 mt-1">
-                            {returnLineQtyNum} × Rs. {returnLine.unit_cost.toLocaleString()} = Rs. {scenarioBAmount.toLocaleString()}
+                            {returnLineQtyNum} × {cur()}{returnLine.unit_cost.toLocaleString()} = {cur()}{scenarioBAmount.toLocaleString()}
                           </p>
                         )}
                       </FormGroup>
@@ -1211,14 +1212,14 @@ export default function PurchasesPage() {
                             <span className="flex-1">
                               {u.product_title} — {u.color ?? "—"} / {u.size ?? "—"} ({u.sku})
                             </span>
-                            <span className="text-gray-500">Rs. {(u.cost_price ?? 0).toLocaleString()}</span>
+                            <span className="text-gray-500">{cur()}{(u.cost_price ?? 0).toLocaleString()}</span>
                           </label>
                         ))}
                       </div>
                     )}
                     {selectedUnitIds.size > 0 && (
                       <p className="text-xs text-gray-500 mt-1">
-                        {selectedUnitIds.size} unit(s) selected — Rs. {scenarioAAmount.toLocaleString()}
+                        {selectedUnitIds.size} unit(s) selected — {cur()}{scenarioAAmount.toLocaleString()}
                       </p>
                     )}
                   </FormGroup>
@@ -1228,7 +1229,7 @@ export default function PurchasesPage() {
                   <>
                     <div className="flex justify-between text-sm font-semibold bg-gray-50 rounded-lg px-3 py-2 mb-3">
                       <span>Total</span>
-                      <span>Rs. {returnTotalAmount.toLocaleString()}</span>
+                      <span>{cur()}{returnTotalAmount.toLocaleString()}</span>
                     </div>
 
                     <FormGroup>
@@ -1327,7 +1328,7 @@ export default function PurchasesPage() {
                         <Td>{formatDateTime(r.created_at)}</Td>
                         <Td>{r.purchase_code}</Td>
                         <Td>{r.supplier_name}</Td>
-                        <Td align="right">Rs. {r.total_amount?.toLocaleString()}</Td>
+                        <Td align="right">{cur()}{r.total_amount?.toLocaleString()}</Td>
                         <Td>{r.reason}</Td>
                         <Td className="capitalize">{r.resolution?.replace(/_/g, " ")}</Td>
                       </tr>
@@ -1347,7 +1348,7 @@ export default function PurchasesPage() {
                           {r.supplier_name} · {formatDateTime(r.created_at)}
                         </p>
                       </div>
-                      <p className="text-sm font-semibold text-gray-900 flex-shrink-0">Rs. {r.total_amount?.toLocaleString()}</p>
+                      <p className="text-sm font-semibold text-gray-900 flex-shrink-0">{cur()}{r.total_amount?.toLocaleString()}</p>
                     </div>
                     <div className="mt-2.5 pt-2.5 border-t border-gray-100 text-sm">
                       <p className="text-gray-900">{r.reason}</p>

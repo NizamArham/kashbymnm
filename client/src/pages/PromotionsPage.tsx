@@ -26,6 +26,7 @@ import {
 import { useSortableData } from "../lib/useSortableData";
 import { useConfirm, useToast } from "../components/Feedback";
 import { formatDate } from "../lib/dates";
+import { cur, sym } from "../lib/shop";
 
 type PromoTab = "coupons" | "vouchers";
 type CouponSortKey = "code" | "reward" | "status" | "expires";
@@ -167,7 +168,7 @@ function CouponsTab({ showCreate, setShowCreate }: { showCreate: boolean; setSho
               {sorted.map((c) => (
                 <tr key={c.id} className="hover:bg-gray-50">
                   <Td className="font-mono font-medium">{c.code}</Td>
-                  <Td>{c.discount_type === "percent" ? `${c.discount_value}% off` : `Rs. ${c.discount_value.toLocaleString()} off`}</Td>
+                  <Td>{c.discount_type === "percent" ? `${c.discount_value}% off` : `${cur()}${c.discount_value.toLocaleString()} off`}</Td>
                   <Td>
                     {!c.is_active ? (
                       <Badge label="Inactive" tone="neutral" />
@@ -293,12 +294,12 @@ function CouponFormModal({ coupon, onClose, onSaved }: { coupon?: Coupon; onClos
             onChange={(v) => setDiscountType(v as "percent" | "fixed")}
             options={[
               { value: "percent", label: "% off" },
-              { value: "fixed", label: "Rs. off" },
+              { value: "fixed", label: `${cur()}off` },
             ]}
           />
         </FormGroup>
         <FormGroup>
-          <Label>{discountType === "percent" ? "Percent" : "Amount (Rs.)"}</Label>
+          <Label>{discountType === "percent" ? "Percent" : `Amount (${sym()})`}</Label>
           <MoneyInput value={discountValue} onChange={setDiscountValue} />
         </FormGroup>
       </div>
@@ -421,7 +422,7 @@ function VouchersTab({ showCreate, setShowCreate }: { showCreate: boolean; setSh
       {loading ? (
         <PageLoader />
       ) : vouchers.length === 0 ? (
-        <EmptyState icon={Gift} title="No gift vouchers yet" subtitle="Issue one to give a customer a fixed Rs. balance to spend." actions={[{ label: "New gift voucher", primary: true, onClick: () => setShowCreate(true) }]} />
+        <EmptyState icon={Gift} title="No gift vouchers yet" subtitle={`Issue one to give a customer a fixed ${cur()}balance to spend.`} actions={[{ label: "New gift voucher", primary: true, onClick: () => setShowCreate(true) }]} />
       ) : (
         <Card className="p-0 overflow-clip">
           <Table>
@@ -443,9 +444,9 @@ function VouchersTab({ showCreate, setShowCreate }: { showCreate: boolean; setSh
                   <tr key={v.id} className="hover:bg-gray-50">
                     <Td className="font-mono font-medium">{v.code}</Td>
                     <Td>
-                      Rs. {v.remaining_value.toLocaleString()}
+                      {cur()}{v.remaining_value.toLocaleString()}
                       {v.remaining_value !== v.initial_value && (
-                        <span className="text-xs text-gray-500"> / Rs. {v.initial_value.toLocaleString()}</span>
+                        <span className="text-xs text-gray-500"> / {cur()}{v.initial_value.toLocaleString()}</span>
                       )}
                     </Td>
                     <Td>
@@ -627,19 +628,19 @@ function VoucherFormModal({ voucher, onClose, onSaved }: { voucher?: GiftVoucher
       {isEdit ? (
         <div className="grid grid-cols-2 gap-4">
           <FormGroup>
-            <Label>Original value (Rs.)</Label>
+            <Label>Original value ({sym()})</Label>
             <p className="text-sm bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-gray-500">
               {voucher.initial_value.toLocaleString()}
             </p>
           </FormGroup>
           <FormGroup>
-            <Label>Remaining (Rs.)</Label>
+            <Label>Remaining ({sym()})</Label>
             <MoneyInput value={remainingValue} onChange={setRemainingValue} />
           </FormGroup>
         </div>
       ) : (
         <FormGroup>
-          <Label>Value (Rs.)</Label>
+          <Label>Value ({sym()})</Label>
           <MoneyInput value={initialValue} onChange={setInitialValue} />
         </FormGroup>
       )}

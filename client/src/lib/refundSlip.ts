@@ -1,11 +1,12 @@
 import jsPDF from "jspdf";
 import { api } from "./api";
 import { BusinessInfo } from "./types";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
-import { amountOnly, amountLKR } from "./receipts";
+import { drawBrand } from "./logo";
+import { amountOnly, amountWithCode } from "./receipts";
 import { barcodePng } from "./waybillLabelPdf";
 import { amountInWords } from "./amountInWords";
 import { previewPdf } from "./pdfPreview";
+import { code, currencyName, shopName } from "./shop";
 
 // The "Refund payment done" receipt — laid out like the shop's A4 invoice — handed to (or kept for) a customer whose refund for a return has
 // been paid: who was paid, how (and to which bank account), what for, what was held back, the cash-book
@@ -67,7 +68,7 @@ const variantOf = (i: RefundSlipItem) => [i.size, i.color].filter(Boolean).join(
 // left and logo right, the same Key / Value block, the same hairline item table and right-aligned totals, and the same footer — so a refund
 // reads as the invoice's twin. The barcode carries the cash-book transaction ID.
 export function generateRefundSlip(slip: RefundSlipData, businessInfo: BusinessInfo | null): jsPDF {
-  const businessName = businessInfo?.business_name || "M&M Clothing";
+  const businessName = businessInfo?.business_name || shopName();
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = 210;
   const marginX = 18;
@@ -89,8 +90,7 @@ export function generateRefundSlip(slip: RefundSlipData, businessInfo: BusinessI
     const bcHeight = Math.min(14, bcWidth / barcode.aspect);
     doc.addImage(barcode.dataUrl, "PNG", marginX, y - 6, bcWidth, bcHeight, undefined, "FAST");
   }
-  const logoWidth = 42;
-  doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", rightX - logoWidth, y - 8, logoWidth, logoWidth / NAME_LOGO_ASPECT_RATIO, undefined, "SLOW");
+  drawBrand(doc, { anchor: "right", x: rightX, y: y - 8, w: 42, fontSize: 16 });
   y += 20;
 
   // A quiet title, like the payment request's — regular weight, sentence case.
@@ -195,12 +195,12 @@ export function generateRefundSlip(slip: RefundSlipData, businessInfo: BusinessI
   doc.setTextColor(20);
   doc.text("Total Refunded", totalsX, y);
   doc.setFontSize(12);
-  doc.text(amountLKR(slip.total), rightX, y, { align: "right" });
+  doc.text(amountWithCode(slip.total), rightX, y, { align: "right" });
   y += 5.5;
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8);
   doc.setTextColor(140);
-  doc.text(`Rupees ${amountInWords(slip.total)}`, rightX, y, { align: "right" });
+  doc.text(`${currencyName()} ${amountInWords(slip.total)}`, rightX, y, { align: "right" });
   doc.setFont("helvetica", "normal");
 
   // The closing recap, in the same key / value style as the header.
@@ -210,7 +210,7 @@ export function generateRefundSlip(slip: RefundSlipData, businessInfo: BusinessI
   }
   y += 12;
   doc.setFontSize(12);
-  kvRow("Refunded", (x, yy) => doc.text(`${slip.total.toLocaleString()}LKR`, x, yy));
+  kvRow("Refunded", (x, yy) => doc.text(`${slip.total.toLocaleString()}${code()}`, x, yy));
   // Where a transfer went — the account's name, then only the last four digits of its number, then the bank. (No branch or full number on
   // paper.)
   if (slip.method === "bank_transfer" && slip.bank) {

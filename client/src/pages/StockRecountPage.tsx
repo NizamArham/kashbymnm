@@ -10,6 +10,7 @@ import { PageLoader } from "../components/Loader";
 import { useConfirm, useToast } from "../components/Feedback";
 import { useAdminApproval } from "../components/AdminApproval";
 import ProductsViewToggle from "../components/ProductsViewToggle";
+import { shopName } from "../lib/shop";
 
 interface Line {
   id: number;
@@ -349,7 +350,7 @@ function CountGrid({
   // A blank sheet of the same grid, to count on paper in the stockroom and type in afterwards.
   function printSheet() {
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Stock count sheet",
+      headerLabel: `${shopName()} — Stock count sheet`,
       headerFields: [
         { label: "Report", value: "Weekly recount" },
         { label: "Product", value: recount.product.product_title },

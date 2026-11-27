@@ -7,6 +7,7 @@ import { useToast } from "../components/Feedback";
 import { PageLoader } from "../components/Loader";
 import { Badge, Button, Card, Dropdown, EmptyState, ErrorText, FormGroup, Input, Label, Modal, MoneyInput, PageHeader, RefLink } from "../components/ui";
 import NotInStockModal from "../components/NotInStockModal";
+import { cur, sym } from "../lib/shop";
 
 // Pieces sold at the till that weren't in stock. Each one stays here until it's settled with its supplier — paid for, or (when the
 // customer gave it back) returned to them. They are grouped by supplier, identical pieces are one line, and a supplier is settled in
@@ -95,7 +96,7 @@ interface Group {
 
 type Settling = { kind: "paid" | "returned"; group: Group; lines: Line[] } | null;
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 const sum = (lines: Line[], pick: (l: Line) => number) => lines.reduce((total, l) => total + pick(l) * l.ids.length, 0);
 const count = (lines: Line[]) => lines.reduce((total, l) => total + l.ids.length, 0);
 const pieces = (n: number) => `${n} piece${n === 1 ? "" : "s"}`;
@@ -606,7 +607,7 @@ function KeepModal({ keeping, onClose, onDone }: { keeping: Keeping; onClose: ()
           </FormGroup>
         )}
         <FormGroup>
-          <Label>Selling price (Rs.)</Label>
+          <Label>Selling price ({sym()})</Label>
           <MoneyInput value={price} onChange={setPrice} />
         </FormGroup>
         <p className="text-xs text-gray-500">

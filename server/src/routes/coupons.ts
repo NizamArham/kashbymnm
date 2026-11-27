@@ -4,6 +4,7 @@ import { db } from "../db/connection";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
+import { cur } from "../lib/shopSettings";
 
 export const couponsRouter = Router();
 
@@ -47,7 +48,7 @@ couponsRouter.post(
 
     const created = db.prepare(`SELECT * FROM coupons WHERE id = ?`).get(result.lastInsertRowid);
 
-    const rewardLabel = data.discount_type === "percent" ? `${data.discount_value}%` : `Rs. ${data.discount_value.toLocaleString()}`;
+    const rewardLabel = data.discount_type === "percent" ? `${data.discount_value}%` : `${cur()}${data.discount_value.toLocaleString()}`;
     logAudit(req.user!, "coupon_create", "coupon", Number(result.lastInsertRowid), `Created coupon ${code} (${rewardLabel} off)`);
 
     res.status(201).json(created);

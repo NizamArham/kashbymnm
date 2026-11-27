@@ -4,9 +4,10 @@ import { CourierSummary } from "../lib/types";
 import { partnerLabel } from "../lib/delivery";
 import { cleanDecimal } from "../lib/numberInput";
 import { Button, ErrorText, FormGroup, Input, Label, Modal, ReasonPicker } from "./ui";
+import { cur } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
-const describe = (n: number) => (n > 0 ? `${money(n)} due` : n < 0 ? `${money(-n)} credit` : "Rs. 0 (settled)");
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
+const describe = (n: number) => (n > 0 ? `${money(n)} due` : n < 0 ? `${money(-n)} credit` : `${cur()}0 (settled)`);
 
 const REASONS = [
   "Courier's statement shows a different amount",
@@ -140,7 +141,7 @@ export default function CourierBalanceModal({
               </>
             )}
           </div>
-          <Input type="text" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(cleanDecimal(e.target.value))} placeholder="Rs. 0" className="text-right tabular-nums" />
+          <Input type="text" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(cleanDecimal(e.target.value))} placeholder={`${cur()}0`} className="text-right tabular-nums" />
         </FormGroup>
 
         {delta !== null && (

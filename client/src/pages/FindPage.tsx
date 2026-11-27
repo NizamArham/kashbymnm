@@ -8,6 +8,7 @@ import ExchangeTag from "../components/ExchangeTag";
 import { useAuth } from "../context/AuthContext";
 import { useAdminApproval } from "../components/AdminApproval";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 type FindResult =
   | { type: "inventory"; data: InventoryResult }
@@ -168,7 +169,7 @@ const TYPE_META: Record<FindResult["type"], { label: string; icon: typeof Packag
   gift_voucher: { label: "Gift voucher", icon: Gift },
 };
 
-const money = (n: number) => `Rs. ${Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString() : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => `${cur()}${Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString() : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cap = (t: string | null | undefined) => (t ? t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "—");
 const when = (t: string) => formatDateTime(t);
 

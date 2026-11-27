@@ -1,4 +1,5 @@
 import { db } from "../db/connection";
+import { homeCountryKey } from "./shopSettings";
 
 // `rider_direct` marks an on-demand order where the customer settles the
 // ride with the rider themselves, so there is no fare for us to record or
@@ -36,10 +37,10 @@ import { db } from "../db/connection";
   }
 }
 
-// An address with a country that isn't Sri Lanka is an overseas one (no country means a Sri Lankan address).
+// An address with a country that isn't the shop's own is an overseas one (no country means a home address).
 export function isOverseasCountry(country: string | null | undefined): boolean {
   const name = (country ?? "").trim();
-  return !!name && name.replace(/\s+/g, "").toLowerCase() !== "srilanka";
+  return !!name && name.toLowerCase().replace(/[^a-z]/g, "") !== homeCountryKey();
 }
 
 export interface DeliveryPartnerRow {

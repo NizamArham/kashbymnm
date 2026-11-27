@@ -59,6 +59,7 @@ import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill } from "../lib/rece
 import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsModal";
 import { useConfirm, useToast } from "../components/Feedback";
 import NotInStockModal, { NotInStockDraft } from "../components/NotInStockModal";
+import { cur, sym, code } from "../lib/shop";
 
 // A cart line represents one or more physical units that share the same
 // product + color + size — merged into one row with a quantity, rather
@@ -356,7 +357,7 @@ export default function PosPage() {
   const paymentLabels: Record<string, string> = { cash: "Cash", card: "Card", bank_transfer: "Bank" };
   const detailsSummary = [
     selectedCustomer ? selectedCustomer.name : saleType === "online" ? "No customer yet" : "Walk-in",
-    combinedDiscount > 0 ? `Discount Rs. ${combinedDiscount.toLocaleString()}` : null,
+    combinedDiscount > 0 ? `Discount ${cur()}${combinedDiscount.toLocaleString()}` : null,
     saleType === "online"
       ? deliveryPartner
         ? partnerLabel(deliveryPartner)
@@ -698,7 +699,7 @@ export default function PosPage() {
           // raising the customer's total.
           setDiscountValue(String(q.manual_discount + q.coupon_discount));
           setCouponCode("");
-          setCouponError(`Coupon ${q.coupon_code} is no longer valid — its Rs. ${q.coupon_discount.toLocaleString()} discount was kept as a manual discount to match the price on the payment request.`);
+          setCouponError(`Coupon ${q.coupon_code} is no longer valid — its ${cur()}${q.coupon_discount.toLocaleString()} discount was kept as a manual discount to match the price on the payment request.`);
         }
       }
 
@@ -1022,7 +1023,7 @@ export default function PosPage() {
       setSelectedCustomer({ ...selectedCustomer, ...res.customer });
       if (redeemUseNow && total > 0) setUseStoreCredit(true);
       setRedeemOpen(false);
-      toast.success(`Redeemed ${redeemCount.toLocaleString()} points — Rs. ${res.credit_granted.toLocaleString()} store credit${redeemUseNow && total > 0 ? ", ready to use on this sale" : ""}`);
+      toast.success(`Redeemed ${redeemCount.toLocaleString()} points — ${cur()}${res.credit_granted.toLocaleString()} store credit${redeemUseNow && total > 0 ? ", ready to use on this sale" : ""}`);
     } catch (err) {
       setRedeemError(err instanceof ApiRequestError ? err.message : "Couldn't redeem the points");
     } finally {
@@ -1130,7 +1131,7 @@ export default function PosPage() {
       const coupon = await api.get<Coupon>(`/coupons/validate/${encodeURIComponent(code)}`);
       setAppliedCoupon(coupon);
       setCheckoutSuccess(
-        `Coupon applied: ${coupon.code} – ${coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `Rs. ${coupon.discount_value.toLocaleString()} off`}`
+        `Coupon applied: ${coupon.code} – ${coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `${cur()}${coupon.discount_value.toLocaleString()} off`}`
       );
     } catch (err) {
       setAppliedCoupon(null);
@@ -1520,7 +1521,7 @@ export default function PosPage() {
                         value={discountType}
                         onChange={(v) => setDiscountType(v as "percent" | "fixed")}
                         options={[
-                          { value: "fixed", label: "LKR" },
+                          { value: "fixed", label: code() },
                           { value: "percent", label: "%" },
                         ]}
                       />
@@ -1529,7 +1530,7 @@ export default function PosPage() {
                   </div>
                   {manualDiscountAmount > 0 && (
                     <p className="text-xs text-gray-500 mt-1">
-                      Discount applied: Rs. {manualDiscountAmount.toLocaleString()} off
+                      Discount applied: {cur()}{manualDiscountAmount.toLocaleString()} off
                     </p>
                   )}
                 </FormGroup>
@@ -1543,7 +1544,7 @@ export default function PosPage() {
                         {appliedCoupon.code} —{" "}
                         {appliedCoupon.discount_type === "percent"
                           ? `${appliedCoupon.discount_value}% off`
-                          : `Rs. ${appliedCoupon.discount_value.toLocaleString()} off`}
+                          : `${cur()}${appliedCoupon.discount_value.toLocaleString()} off`}
                       </span>
                       <button onClick={removeCoupon} className="text-xs text-red-500 hover:text-red-700">
                         Remove
@@ -1703,10 +1704,10 @@ export default function PosPage() {
                     <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
                       <label className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
                         <input type="checkbox" checked={useStoreCredit} onChange={(e) => setUseStoreCredit(e.target.checked)} className="rounded" />
-                        Use store credit — Rs. {availableStoreCredit.toLocaleString()} available
+                        Use store credit — {cur()}{availableStoreCredit.toLocaleString()} available
                       </label>
                       {useStoreCredit && (
-                        <p className="text-xs text-gray-500 mt-1">Rs. {storeCreditApplied.toLocaleString()} will be applied to this sale.</p>
+                        <p className="text-xs text-gray-500 mt-1">{cur()}{storeCreditApplied.toLocaleString()} will be applied to this sale.</p>
                       )}
                     </div>
                   )}
@@ -1882,7 +1883,7 @@ export default function PosPage() {
                             {u.barcode ? ` · ${u.barcode}` : ""}
                           </p>
                         </div>
-                        <span className="text-sm font-medium text-gray-900 flex-shrink-0">Rs. {(u.selling_price ?? 0).toLocaleString()}</span>
+                        <span className="text-sm font-medium text-gray-900 flex-shrink-0">{cur()}{(u.selling_price ?? 0).toLocaleString()}</span>
                       </button>
                     ))
                   )}
@@ -2002,8 +2003,8 @@ export default function PosPage() {
                         ) : (
                           <div className="flex items-center justify-between">
                             <div>
-                              <p className="text-gray-900 font-semibold text-sm">Rs. {line.unit_price.toLocaleString()}</p>
-                              {isDiscounted && <p className="text-xs text-gray-500 line-through">Rs. {originalPrice.toLocaleString()}</p>}
+                              <p className="text-gray-900 font-semibold text-sm">{cur()}{line.unit_price.toLocaleString()}</p>
+                              {isDiscounted && <p className="text-xs text-gray-500 line-through">{cur()}{originalPrice.toLocaleString()}</p>}
                             </div>
                             <button onClick={() => startEditPrice(line)} className="text-gray-400 hover:text-gray-600 ml-1 flex-shrink-0">
                               <Edit2 size={12} />
@@ -2013,7 +2014,7 @@ export default function PosPage() {
                         {priceEditError && isEditing && <p className="text-xs text-red-500 mt-1">{priceEditError}</p>}
                       </div>
                       <div className={`${isEditing ? "hidden lg:block" : "col-span-4"} lg:col-span-2 order-5 lg:order-none text-right lg:text-left`}>
-                        <p className="text-gray-900 font-semibold text-sm">Rs. {(line.unit_price * qty).toLocaleString()}</p>
+                        <p className="text-gray-900 font-semibold text-sm">{cur()}{(line.unit_price * qty).toLocaleString()}</p>
                       </div>
                       <div className="col-span-1 text-right hidden lg:block">
                         <button onClick={() => removeFromCart(lineKey)} className="text-gray-400 hover:text-red-500 transition">
@@ -2092,14 +2093,14 @@ export default function PosPage() {
 
                     {isCreditSale ? (
                       <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">
-                        Product total (Rs. {total.toLocaleString()}) goes on {selectedCustomer ? selectedCustomer.name : "the customer"}'s
+                        Product total ({cur()}{total.toLocaleString()}) goes on {selectedCustomer ? selectedCustomer.name : "the customer"}'s
                         balance due. Only the delivery fee is collected as COD.
                       </div>
                     ) : (
                       <FormGroup>
                         <Label>
-                          Amount paid now, if any (Rs.)
-                          <HelpHint text="This applies against the full amount owed (product + delivery fee). Pay it all now and COD becomes Rs. 0; pay less and the difference — including the delivery fee — becomes COD." />
+                          Amount paid now, if any ({sym()})
+                          <HelpHint text={`This applies against the full amount owed (product + delivery fee). Pay it all now and COD becomes ${cur()}0; pay less and the difference — including the delivery fee — becomes COD.`} />
                         </Label>
                         <MoneyInput value={advancePaid} onChange={setAdvancePaid} placeholder="0" />
                       </FormGroup>
@@ -2147,7 +2148,7 @@ export default function PosPage() {
                     <div className="bg-gray-50 rounded-lg px-3 py-2 space-y-1">
                       <div className="flex justify-between text-xs text-gray-600">
                         <span>Product + delivery owed</span>
-                        <span>Rs. {(total + deliveryFee).toLocaleString()}</span>
+                        <span>{cur()}{(total + deliveryFee).toLocaleString()}</span>
                       </div>
                       <div className="flex justify-between text-xs text-gray-600">
                         <span>
@@ -2168,35 +2169,35 @@ export default function PosPage() {
                             ? "On hold"
                             : chargeLater
                             ? "Added later"
-                            : `Rs. ${deliveryFee.toLocaleString()}`}
+                            : `${cur()}${deliveryFee.toLocaleString()}`}
                         </span>
                       </div>
                       {isCreditSale ? (
                         <div className="flex justify-between text-xs text-amber-700">
                           <span>On credit (product)</span>
-                          <span>Rs. {total.toLocaleString()}</span>
+                          <span>{cur()}{total.toLocaleString()}</span>
                         </div>
                       ) : (
                         <>
                           {storeCreditApplied > 0 && (
                             <div className="flex justify-between text-xs text-gray-600">
                               <span>Paid with store credit</span>
-                              <span>Rs. {storeCreditApplied.toLocaleString()}</span>
+                              <span>{cur()}{storeCreditApplied.toLocaleString()}</span>
                             </div>
                           )}
                           {advanceAmount > 0 && (
                             <div className="flex justify-between text-xs text-gray-600">
                               <span>Paid now</span>
-                              <span>Rs. {advanceAmount.toLocaleString()}</span>
+                              <span>{cur()}{advanceAmount.toLocaleString()}</span>
                             </div>
                           )}
                         </>
                       )}
                       <div className="flex justify-between text-sm font-semibold pt-1 border-t border-gray-200">
                         <span>COD to collect on delivery</span>
-                        <span>{`Rs. ${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
+                        <span>{`${cur()}${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
                       </div>
-                      {noCodPartner && unpaidNoCod > 0 && <p className="text-xs text-gray-500">{`Rs. ${unpaidNoCod.toLocaleString()} stays unpaid on their balance.`}</p>}
+                      {noCodPartner && unpaidNoCod > 0 && <p className="text-xs text-gray-500">{`${cur()}${unpaidNoCod.toLocaleString()} stays unpaid on their balance.`}</p>}
                     </div>
                   </>
                 ) : (
@@ -2219,10 +2220,10 @@ export default function PosPage() {
                     {isCreditSale ? (
                       <>
                         <FormGroup>
-                          <Label>Amount paid now (Rs.) — 0 if fully on credit</Label>
+                          <Label>Amount paid now ({sym()}) — 0 if fully on credit</Label>
                           <MoneyInput value={creditAmountPaid} onChange={setCreditAmountPaid} />
                           <p className="text-xs text-gray-500 mt-1">
-                            Remaining balance of Rs. {Math.max(0, total - (parseFloat(creditAmountPaid) || 0)).toLocaleString()} will show as owed
+                            Remaining balance of {cur()}{Math.max(0, total - (parseFloat(creditAmountPaid) || 0)).toLocaleString()} will show as owed
                             on {selectedCustomer ? selectedCustomer.name : "this customer's"} record.
                           </p>
                         </FormGroup>
@@ -2312,11 +2313,11 @@ export default function PosPage() {
                                 Cash received
                               </label>
                               {changeDue > 0 && (
-                                <span className="rounded-md bg-green-100 px-2 py-0.5 font-medium tabular-nums text-green-700">Change: Rs. {changeDue.toLocaleString()}</span>
+                                <span className="rounded-md bg-green-100 px-2 py-0.5 font-medium tabular-nums text-green-700">Change: {cur()}{changeDue.toLocaleString()}</span>
                               )}
                             </div>
                             <div className="relative">
-                              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">Rs.</span>
+                              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">{sym()}</span>
                               <MoneyInput
                                 bare
                                 id="pos-cash-received"
@@ -2343,7 +2344,7 @@ export default function PosPage() {
                                 onClick={() => setAmountPaid(remainingAfterCredit.toString())}
                                 className="col-span-2 rounded-lg bg-black py-1.5 text-sm font-medium text-white transition hover:bg-gray-800"
                               >
-                                Exact <span className="tabular-nums opacity-70">· Rs. {remainingAfterCredit.toLocaleString()}</span>
+                                Exact <span className="tabular-nums opacity-70">· {cur()}{remainingAfterCredit.toLocaleString()}</span>
                               </button>
                             </div>
                           </div>
@@ -2387,23 +2388,23 @@ export default function PosPage() {
                   <div className="space-y-1.5 mt-1">
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">Subtotal</span>
-                      <span className="font-medium">Rs. {subtotal.toLocaleString()}</span>
+                      <span className="font-medium">{cur()}{subtotal.toLocaleString()}</span>
                     </div>
                     {combinedDiscount > 0 && (
                       <div className="flex justify-between text-sm text-green-600">
                         <span>Discounts & Coupons</span>
-                        <span>- Rs. {combinedDiscount.toLocaleString()}</span>
+                        <span>- {cur()}{combinedDiscount.toLocaleString()}</span>
                       </div>
                     )}
                     {storeCreditApplied > 0 && (
                       <div className="flex justify-between text-sm text-gray-600">
                         <span>Store credit applied</span>
-                        <span>- Rs. {storeCreditApplied.toLocaleString()}</span>
+                        <span>- {cur()}{storeCreditApplied.toLocaleString()}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-lg font-bold pt-1.5 border-t border-gray-200">
                       <span>{storeCreditApplied > 0 ? "Amount due" : "Total"}</span>
-                      <span>Rs. {(storeCreditApplied > 0 ? remainingAfterCredit : total).toLocaleString()}</span>
+                      <span>{cur()}{(storeCreditApplied > 0 ? remainingAfterCredit : total).toLocaleString()}</span>
                     </div>
                   </div>
                 </div>
@@ -2496,7 +2497,7 @@ export default function PosPage() {
                         <p className="text-xs text-gray-500 mt-0.5">SKU: {u.sku}</p>
                       </div>
                       <div className="text-right ml-2 flex-shrink-0">
-                        <p className="font-bold text-gray-900 text-sm">Rs. {(u.selling_price ?? 0).toLocaleString()}</p>
+                        <p className="font-bold text-gray-900 text-sm">{cur()}{(u.selling_price ?? 0).toLocaleString()}</p>
                       </div>
                     </div>
                   </button>
@@ -2560,7 +2561,7 @@ export default function PosPage() {
                       <p className="text-xs text-gray-500 mt-0.5">SKU: {u.sku}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className="font-bold text-gray-900 text-sm">Rs. {(u.selling_price ?? 0).toLocaleString()}</p>
+                      <p className="font-bold text-gray-900 text-sm">{cur()}{(u.selling_price ?? 0).toLocaleString()}</p>
                     </div>
                   </div>
                 </button>
@@ -2792,7 +2793,7 @@ export default function PosPage() {
                             {qty > 1 ? ` × ${qty}` : ""}
                           </span>
                         </span>
-                        <span className="text-gray-900 font-medium flex-shrink-0">Rs. {(line.unit_price * qty).toLocaleString()}</span>
+                        <span className="text-gray-900 font-medium flex-shrink-0">{cur()}{(line.unit_price * qty).toLocaleString()}</span>
                       </div>
                     );
                   })}
@@ -2824,7 +2825,7 @@ export default function PosPage() {
                         : "Credit"
                       : saleType === "online"
                       ? noCodPartner
-                        ? `Settled with us directly${unpaidNoCod > 0 ? ` — Rs. ${unpaidNoCod.toLocaleString()} stays unpaid` : ""}`
+                        ? `Settled with us directly${unpaidNoCod > 0 ? ` — ${cur()}${unpaidNoCod.toLocaleString()} stays unpaid` : ""}`
                         : advanceAmount > 0
                         ? codAmount > 0
                           ? `Partial payment (${advancePaymentMethod.replace("_", " ")}${storeCreditApplied > 0 ? " + store credit" : ""}) + rest on delivery`
@@ -2848,7 +2849,7 @@ export default function PosPage() {
                 {combinedDiscount > 0 && (
                   <div className="flex justify-between text-sm text-green-600">
                     <span>Discounts & Coupons{appliedCoupon ? ` (${appliedCoupon.code})` : ""}</span>
-                    <span>- Rs. {combinedDiscount.toLocaleString()}</span>
+                    <span>- {cur()}{combinedDiscount.toLocaleString()}</span>
                   </div>
                 )}
               </div>
@@ -2856,28 +2857,28 @@ export default function PosPage() {
               <div className="border-t border-gray-100 pt-3 space-y-1">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Subtotal</span>
-                  <span>Rs. {subtotal.toLocaleString()}</span>
+                  <span>{cur()}{subtotal.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total</span>
-                  <span>Rs. {total.toLocaleString()}</span>
+                  <span>{cur()}{total.toLocaleString()}</span>
                 </div>
                 {storeCreditApplied > 0 && (
                   <>
                     <div className="flex justify-between text-sm text-gray-600">
                       <span>Store credit applied</span>
-                      <span>- Rs. {storeCreditApplied.toLocaleString()}</span>
+                      <span>- {cur()}{storeCreditApplied.toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between text-sm font-semibold">
                       <span>Amount due</span>
-                      <span>Rs. {remainingAfterCredit.toLocaleString()}</span>
+                      <span>{cur()}{remainingAfterCredit.toLocaleString()}</span>
                     </div>
                   </>
                 )}
                 {isCreditSale && (
                   <div className="flex justify-between text-sm text-amber-600 font-medium">
                     <span>Balance due (credit)</span>
-                    <span>Rs. {Math.max(0, total - (parseFloat(creditAmountPaid) || 0)).toLocaleString()}</span>
+                    <span>{cur()}{Math.max(0, total - (parseFloat(creditAmountPaid) || 0)).toLocaleString()}</span>
                   </div>
                 )}
                 {saleType === "online" && (
@@ -2893,12 +2894,12 @@ export default function PosPage() {
                           ? "To be confirmed"
                           : chargeLater
                           ? "Added later (international)"
-                          : `Rs. ${deliveryFee.toLocaleString()}`}
+                          : `${cur()}${deliveryFee.toLocaleString()}`}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm font-semibold">
                       <span>COD to collect</span>
-                      <span>{`Rs. ${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
+                      <span>{`${cur()}${(noCodPartner ? 0 : codAmount).toLocaleString()}`}</span>
                     </div>
                   </>
                 )}
@@ -2906,12 +2907,12 @@ export default function PosPage() {
                   <>
                     <div className="flex justify-between text-sm text-gray-500">
                       <span>Cash tendered</span>
-                      <span>Rs. {paidAmount.toLocaleString()}</span>
+                      <span>{cur()}{paidAmount.toLocaleString()}</span>
                     </div>
                     {changeDue > 0 && (
                       <div className="flex justify-between text-sm text-green-600 font-medium">
                         <span>Change due</span>
-                        <span>Rs. {changeDue.toLocaleString()}</span>
+                        <span>{cur()}{changeDue.toLocaleString()}</span>
                       </div>
                     )}
                   </>
@@ -2928,7 +2929,7 @@ export default function PosPage() {
           size="sm"
           onClose={() => setRedeemOpen(false)}
           title={`Redeem points — ${selectedCustomer.name}`}
-          subtitle="1 point = Rs. 1 of store credit."
+          subtitle={`1 point = ${cur()}1 of store credit.`}
           footer={
             <>
               <Button onClick={() => setRedeemOpen(false)}>Cancel</Button>
@@ -2973,12 +2974,12 @@ export default function PosPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Store credit after</span>
-                  <span className="font-medium tabular-nums">Rs. {creditAfterRedeem.toLocaleString()}</span>
+                  <span className="font-medium tabular-nums">{cur()}{creditAfterRedeem.toLocaleString()}</span>
                 </div>
                 {redeemUseNow && total > 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-600">Comes off this sale</span>
-                    <span className="font-medium tabular-nums">Rs. {Math.min(creditAfterRedeem, total).toLocaleString()}</span>
+                    <span className="font-medium tabular-nums">{cur()}{Math.min(creditAfterRedeem, total).toLocaleString()}</span>
                   </div>
                 )}
               </div>
@@ -3003,7 +3004,7 @@ export default function PosPage() {
           footer={<Button onClick={() => setShowOverpaymentChoice(false)}>Cancel and adjust the amount instead</Button>}
         >
               <p className="text-sm text-gray-600 mb-1">
-                {selectedCustomer?.name} paid Rs. {paidAmount.toLocaleString()}, which is Rs.{" "}
+                {selectedCustomer?.name} paid {cur()}{paidAmount.toLocaleString()}, which is {sym()}{" "}
                 {(paidAmount - remainingAfterCredit).toLocaleString()} more than the amount due.
               </p>
               <p className="text-xs text-gray-500 mb-4">What should happen to the extra?</p>
@@ -3017,7 +3018,7 @@ export default function PosPage() {
                   className="border border-gray-200 rounded-xl px-4 py-3 text-sm text-left hover:border-gray-400 transition"
                 >
                   <span className="font-medium text-gray-900">Give change</span>
-                  <div className="text-xs text-gray-500 mt-0.5">Hand back Rs. {(paidAmount - remainingAfterCredit).toLocaleString()} in cash</div>
+                  <div className="text-xs text-gray-500 mt-0.5">Hand back {cur()}{(paidAmount - remainingAfterCredit).toLocaleString()} in cash</div>
                 </button>
                 <button
                   onClick={() => {
@@ -3029,7 +3030,7 @@ export default function PosPage() {
                 >
                   <span className="font-medium text-gray-900">Keep as store credit</span>
                   <div className="text-xs text-gray-500 mt-0.5">
-                    Adds Rs. {(paidAmount - remainingAfterCredit).toLocaleString()} to {selectedCustomer?.name}'s account for later
+                    Adds {cur()}{(paidAmount - remainingAfterCredit).toLocaleString()} to {selectedCustomer?.name}'s account for later
                   </div>
                 </button>
               </div>
@@ -3041,7 +3042,7 @@ export default function PosPage() {
           size="md"
           onClose={() => setShowQuotationModal(false)}
           title={editingQuotation ? `Update payment request ${editingQuotation.invoice}` : "Save as payment request"}
-          subtitle={`${totalCartUnits} item${totalCartUnits !== 1 ? "s" : ""} · Rs. ${total.toLocaleString()}${selectedCustomer ? ` · ${selectedCustomer.name}` : " · Walk-in"}`}
+          subtitle={`${totalCartUnits} item${totalCartUnits !== 1 ? "s" : ""} · ${cur()}${total.toLocaleString()}${selectedCustomer ? ` · ${selectedCustomer.name}` : " · Walk-in"}`}
           footer={
             <>
               <Button onClick={() => setShowQuotationModal(false)}>Cancel</Button>

@@ -25,7 +25,7 @@ db.exec(`
     sale_id INTEGER REFERENCES sales(id),
     inventory_id INTEGER REFERENCES inventory(id),
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes')),
+    created_at TEXT NOT NULL DEFAULT (shop_now()),
     resolved_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_held_pieces_status ON held_pieces(status);

@@ -44,6 +44,7 @@ import {
   RefLink,
 } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { cur, shopName } from "../lib/shop";
 
 type ReturnsTab = "request" | "approve" | "all" | "pickups";
 type ReturnSortKey = "id" | "date" | "customer" | "product" | "status";
@@ -552,7 +553,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                       <button key={b.id} type="button" onClick={() => openBill(b.invoice)} className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm hover:bg-gray-50">
                         <span className="font-medium text-gray-900">{b.invoice}</span>
                         <span className="text-xs text-gray-500">{formatDate(b.date)}</span>
-                        <span className="tabular-nums text-gray-700">Rs. {b.total.toLocaleString()}</span>
+                        <span className="tabular-nums text-gray-700">{cur()}{b.total.toLocaleString()}</span>
                       </button>
                     ))}
                   </div>
@@ -572,7 +573,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                 <span className="font-medium text-gray-900">{m.invoice}</span>
                 <span className="text-xs text-gray-500">{formatDate(m.date)}</span>
                 <span className="min-w-0 flex-1 truncate text-right text-gray-600">{m.customer_name ?? "Walk-in"}</span>
-                <span className="tabular-nums text-gray-700">Rs. {m.total.toLocaleString()}</span>
+                <span className="tabular-nums text-gray-700">{cur()}{m.total.toLocaleString()}</span>
               </button>
             ))}
           </div>
@@ -662,7 +663,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                           )}
                         </p>
                         <p className="text-xs text-gray-500">
-                          {item.sku} · Rs. {item.unit_price.toLocaleString()}
+                          {item.sku} · {cur()}{item.unit_price.toLocaleString()}
                         </p>
                       </div>
                       {alreadyReturned && <span className="text-xs text-gray-500 flex-shrink-0">Already returned</span>}
@@ -699,7 +700,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                             </FormGroup>
                           ) : (
                             <FormGroup>
-                              <Label>{partlyOwed(split) ? `How the Rs. ${split!.paid_part.toLocaleString()} paid goes back` : "Resolution"}</Label>
+                              <Label>{partlyOwed(split) ? `How the ${cur()}${split!.paid_part.toLocaleString()} paid goes back` : "Resolution"}</Label>
                               <Dropdown
                                 value={cfg.resolution}
                                 onChange={(v) => updateLine(item.id, { resolution: v as ReturnLineConfig["resolution"] })}
@@ -715,7 +716,7 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                         {onlyCancelsDebt(split) && (
                           <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
                             <p className="font-medium text-gray-900">
-                              Rs. {split!.owed_cleared.toLocaleString()} comes off what {sale.customer_id ? "they owe" : "is owed"} on {sale.invoice}.
+                              {cur()}{split!.owed_cleared.toLocaleString()} comes off what {sale.customer_id ? "they owe" : "is owed"} on {sale.invoice}.
                             </p>
                             <p className="mt-0.5 text-gray-500">Nothing was paid for this item, so nothing is paid back and no store credit is given. The invoice goes down by that amount.</p>
                           </div>
@@ -723,9 +724,9 @@ function RequestReturnTab({ onRequested, waiting, onGoTo }: { onRequested: () =>
                         {partlyOwed(split) && (
                           <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
                             <p className="font-medium text-gray-900">
-                              Rs. {split!.owed_cleared.toLocaleString()} of this comes off what they still owe — it's taken off the invoice, not paid back.
+                              {cur()}{split!.owed_cleared.toLocaleString()} of this comes off what they still owe — it's taken off the invoice, not paid back.
                             </p>
-                            <p className="mt-0.5 text-gray-500">The other Rs. {split!.paid_part.toLocaleString()} was paid for, so that is what the choice above applies to.</p>
+                            <p className="mt-0.5 text-gray-500">The other {cur()}{split!.paid_part.toLocaleString()} was paid for, so that is what the choice above applies to.</p>
                           </div>
                         )}
 
@@ -978,7 +979,7 @@ function AllReturnsTab({ onDecided }: { onDecided: () => void }) {
   function downloadReturnsPdf() {
     const rangeLabel = rangeLabelFor(startDate, endDate);
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Returns Report",
+      headerLabel: `${shopName()} — Returns Report`,
       headerFields: [
         { label: "Report", value: "Returns" },
         { label: "Period", value: rangeLabel },

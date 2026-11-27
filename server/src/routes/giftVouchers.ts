@@ -4,6 +4,7 @@ import { db } from "../db/connection";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
+import { cur } from "../lib/shopSettings";
 
 export const giftVouchersRouter = Router();
 
@@ -61,7 +62,7 @@ giftVouchersRouter.post(
       "gift_voucher_create",
       "gift_voucher",
       Number(result.lastInsertRowid),
-      `Issued gift voucher ${code} (Rs. ${data.initial_value.toLocaleString()}, valid ${data.validity_days} days once sold)`
+      `Issued gift voucher ${code} (${cur()}${data.initial_value.toLocaleString()}, valid ${data.validity_days} days once sold)`
     );
 
     res.status(201).json(created);
@@ -128,7 +129,7 @@ giftVouchersRouter.delete(
       "gift_voucher_delete",
       "gift_voucher",
       Number(req.params.id),
-      `Deleted gift voucher ${existing.code} (Rs. ${existing.remaining_value.toLocaleString()} remaining)`
+      `Deleted gift voucher ${existing.code} (${cur()}${existing.remaining_value.toLocaleString()} remaining)`
     );
 
     res.status(204).send();

@@ -11,6 +11,7 @@ import { useCopyToClipboard } from "../lib/useCopyToClipboard";
 import { useSortableData } from "../lib/useSortableData";
 import { formatDate } from "../lib/dates";
 import { saleStatusLabel } from "../lib/salePayment";
+import { cur } from "../lib/shop";
 
 type OrderSortKey = "invoice" | "date" | "total";
 
@@ -163,7 +164,7 @@ export default function CustomerOrderHistoryPage({ customerId }: { customerId?: 
   const liveSales = sales.filter((s) => !s.is_voided);
   const returned = customer?.returned_value ?? 0;
   const totalSpent = Math.max(0, liveSales.reduce((sum, s) => sum + s.total, 0) - returned);
-  const summaryLine = `${liveSales.length} order${liveSales.length === 1 ? "" : "s"} · Rs. ${totalSpent.toLocaleString()} total${returned > 0 ? ` · Rs. ${returned.toLocaleString()} returned` : ""}`;
+  const summaryLine = `${liveSales.length} order${liveSales.length === 1 ? "" : "s"} · ${cur()}${totalSpent.toLocaleString()} total${returned > 0 ? ` · ${cur()}${returned.toLocaleString()} returned` : ""}`;
 
   return (
     <div>
@@ -222,7 +223,7 @@ export default function CustomerOrderHistoryPage({ customerId }: { customerId?: 
                       <Td className="font-medium">{sale.invoice}</Td>
                       <Td>{formatDate(sale.date)}</Td>
                       <Td className="capitalize">{sale.sale_type === "online" ? "Online" : "In-store"}</Td>
-                      <Td align="right">Rs. {sale.total.toLocaleString()}</Td>
+                      <Td align="right">{cur()}{sale.total.toLocaleString()}</Td>
                       <Td>
                         {sale.is_voided ? (
                           <Badge label="voided" tone="danger" />
@@ -285,8 +286,8 @@ export default function CustomerOrderHistoryPage({ customerId }: { customerId?: 
                                         {item.sku ?? "—"}
                                       </td>
                                       <td className="px-4 py-2 text-gray-600">{item.quantity}</td>
-                                      <td className="px-4 py-2 text-gray-600">Rs. {item.unit_price.toLocaleString()}</td>
-                                      <td className="px-4 py-2 font-medium text-gray-900">Rs. {item.line_total.toLocaleString()}</td>
+                                      <td className="px-4 py-2 text-gray-600">{cur()}{item.unit_price.toLocaleString()}</td>
+                                      <td className="px-4 py-2 font-medium text-gray-900">{cur()}{item.line_total.toLocaleString()}</td>
                                       <td className="px-4 py-2">
                                         {item.is_returned ? <Badge label="Returned" tone="danger" /> : null}
                                       </td>

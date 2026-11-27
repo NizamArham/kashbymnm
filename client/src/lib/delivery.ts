@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { waybillPrefix } from "./shop";
 
 // A partner code is whatever the admin set on the Delivery Partners page
 // (CPAK, FDR, UBER...) — no longer a fixed list.
@@ -185,8 +186,8 @@ export function partnerLabel(code: string | null | undefined): string {
 }
 
 export function waybillShopCode(partner: DeliveryPartner | null | undefined): string {
-  if (!partner) return "MNM";
-  return findPartner(partner)?.waybill_code ?? `MNM X ${partner}`;
+  if (!partner) return waybillPrefix();
+  return findPartner(partner)?.waybill_code ?? `${waybillPrefix()} X ${partner}`;
 }
 
 // Deep-link to a courier's own tracking page, from the template the

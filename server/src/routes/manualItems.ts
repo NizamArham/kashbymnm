@@ -8,6 +8,7 @@ import { logAudit } from "../lib/auditLog";
 import { nextPurchaseCode, nextTransactionCode } from "../lib/codes";
 import { freeSku, nextBarcodeBatch, normalizeColor, normalizeSize } from "../lib/stockEntry";
 import { HeldPiece } from "../lib/heldPieces";
+import { cur } from "../lib/shopSettings";
 
 // Pieces sold at the till that were not in stock (borrowed, or not yet entered). Each one is a
 // placeholder unit linked to a pending purchase line; this router lists the ones still open at
@@ -164,7 +165,7 @@ function settleUnits(ids: number[], data: z.infer<typeof settleInput>, actor: Re
     "borrowed_item_settled",
     "inventory",
     units[0].id,
-    `${pieces} (${units.map((u) => u.sku).join(", ")}) ${data.resolution === "paid" ? `paid to ${suppliers}, Rs. ${total.toLocaleString()}` : `returned to ${suppliers}`}${
+    `${pieces} (${units.map((u) => u.sku).join(", ")}) ${data.resolution === "paid" ? `paid to ${suppliers}, ${cur()}${total.toLocaleString()}` : `returned to ${suppliers}`}${
       data.note ? ` (${data.note})` : ""
     }`
   );
@@ -306,7 +307,7 @@ manualItemsRouter.post(
     const data = heldIdsInput.parse(req.body);
     const rows = loadHeld(data.ids);
     db.transaction(() => {
-      for (const h of rows) db.prepare(`UPDATE held_pieces SET status = 'returned', note = COALESCE(?, note), resolved_at = datetime('now', '+330 minutes') WHERE id = ?`).run(data.note ?? null, h.id);
+      for (const h of rows) db.prepare(`UPDATE held_pieces SET status = 'returned', note = COALESCE(?, note), resolved_at = shop_now() WHERE id = ?`).run(data.note ?? null, h.id);
     })();
     const suppliers = [...new Set(rows.map((h) => (db.prepare(`SELECT name FROM suppliers WHERE id = ?`).get(h.supplier_id) as { name: string }).name))].join(", ");
     logAudit(actorOf(req), "held_piece_returned", "held_piece", rows[0].id, `${rows.length} held piece${rows.length === 1 ? "" : "s"} (${rows.map((h) => h.product_title).filter((t, i, a) => a.indexOf(t) === i).join(", ")}) returned to ${suppliers}`);
@@ -322,7 +323,7 @@ manualItemsRouter.post(
     const data = heldIdsInput.parse(req.body);
     const rows = loadHeld(data.ids);
     db.transaction(() => {
-      for (const h of rows) db.prepare(`UPDATE held_pieces SET status = 'cancelled', resolved_at = datetime('now', '+330 minutes') WHERE id = ?`).run(h.id);
+      for (const h of rows) db.prepare(`UPDATE held_pieces SET status = 'cancelled', resolved_at = shop_now() WHERE id = ?`).run(h.id);
     })();
     logAudit(actorOf(req), "held_piece_cancelled", "held_piece", rows[0].id, `${rows.length} held piece${rows.length === 1 ? "" : "s"} (${rows[0].product_title}) removed from the held list`);
     res.json({ ok: true, count: rows.length });
@@ -397,7 +398,7 @@ manualItemsRouter.post(
               )
               .run(productId, size, color, freeSku(productId), barcodes[b++], h.cost_price, data.selling_price ?? (h.selling_price || price), itemId).lastInsertRowid
           );
-          db.prepare(`UPDATE held_pieces SET status = 'kept', inventory_id = ?, resolved_at = datetime('now', '+330 minutes') WHERE id = ?`).run(unitId, h.id);
+          db.prepare(`UPDATE held_pieces SET status = 'kept', inventory_id = ?, resolved_at = shop_now() WHERE id = ?`).run(unitId, h.id);
         }
       }
     })();

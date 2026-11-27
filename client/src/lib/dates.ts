@@ -11,7 +11,7 @@
 //
 // This is for the screen. Printed documents (receipts, slips, PDF reports) keep their own fuller formats.
 
-import { todayInSriLanka } from "./time";
+import { todayInShop } from "./shop";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -27,7 +27,7 @@ function parts(value: string | null | undefined) {
 }
 
 function dayText(p: { year: number; month: number; day: number }) {
-  const thisYear = Number(todayInSriLanka().slice(0, 4));
+  const thisYear = Number(todayInShop().slice(0, 4));
   return `${p.day} ${MONTHS[p.month - 1]}${p.year === thisYear ? "" : ` ${p.year}`}`;
 }
 

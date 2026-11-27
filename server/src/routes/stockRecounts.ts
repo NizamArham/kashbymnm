@@ -48,8 +48,8 @@ function detail(row: RecountRow, isAdmin: boolean) {
   if (row.status === "open") {
     // The count starts when the grid is first opened (again after 6 hours): a sale made after this can explain an "extra" piece.
     db.prepare(
-      `UPDATE stock_recounts SET count_started_at = datetime('now', '+330 minutes')
-       WHERE id = ? AND (count_started_at IS NULL OR count_started_at < datetime('now', '+330 minutes', '-6 hours'))`
+      `UPDATE stock_recounts SET count_started_at = shop_now()
+       WHERE id = ? AND (count_started_at IS NULL OR count_started_at < datetime(shop_now(), '-6 hours'))`
     ).run(row.id);
   }
   const product = db
@@ -364,7 +364,7 @@ stockRecountsRouter.post(
         droppedTotal > 0 ? `${droppedTotal} missing piece${droppedTotal === 1 ? "" : "s"} you were looking for ${droppedTotal === 1 ? "was" : "were"} sold or taken out since, so ${droppedTotal === 1 ? "it comes" : "they come"} off your list` : "",
       ].filter(Boolean);
       db.prepare(
-        `UPDATE stock_recounts SET status = ?, counted_by = ?, counted_at = datetime('now', '+330 minutes'), note = ? WHERE id = ?`
+        `UPDATE stock_recounts SET status = ?, counted_by = ?, counted_at = shop_now(), note = ? WHERE id = ?`
       ).run(differences === 0 ? "matched" : "needs_review", req.user!.id, notes.length ? notes.join(". ") : null, row.id);
       if (differences === 0) settleRecount(row.id);
     });
@@ -587,7 +587,7 @@ stockRecountsRouter.post(
       const value = units.reduce((s, u) => s + u.cost, 0);
       db.prepare(
         `UPDATE stock_recount_lines SET written_off = written_off - ?, written_off_value = MAX(0, written_off_value - ?), found = found + ?,
-           found_at = datetime('now', '+330 minutes'),
+           found_at = shop_now(),
            resolution = CASE WHEN written_off - ? = 0 AND resolution = 'written_off' THEN 'found' ELSE resolution END
          WHERE id = ?`
       ).run(qty, value, qty, qty, line.id);

@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { Sale, InventoryUnit, Delivery, ReturnRequest } from "../lib/types";
 import { PageHeader, Card, EmptyState, Dropdown } from "../components/ui";
 import { RevenueChart, RevenuePoint } from "../components/RevenueChart";
-import { todayInSriLanka } from "../lib/time";
+import { todayInShop, cur } from "../lib/shop";
 import { formatDate } from "../lib/dates";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -49,7 +49,7 @@ function buildActivity(sales: Sale[], deliveries: Delivery[], returns: ReturnReq
       id: `sale-${s.id}`,
       icon: ShoppingBag,
       tone: "blue",
-      title: `${s.invoice} placed — Rs. ${s.total.toLocaleString()}`,
+      title: `${s.invoice} placed — ${cur()}${s.total.toLocaleString()}`,
       date: s.date,
     });
   }
@@ -151,7 +151,7 @@ export default function DashboardPage() {
     let cancelled = false;
     async function load() {
       try {
-        const thisYearStart = `${todayInSriLanka().slice(0, 4)}-01-01`;
+        const thisYearStart = `${todayInShop().slice(0, 4)}-01-01`;
         const [sales, inventory, summary, suppliers, customers, deliveriesRes, returnsRes, returnedRes] = await Promise.all([
           api.get<Sale[]>("/sales"),
           api.get<InventoryUnit[]>("/inventory?status=available"),
@@ -161,7 +161,7 @@ export default function DashboardPage() {
           api.get<Delivery[]>("/deliveries").catch(() => []),
           api.get<ReturnRequest[]>("/returns/requests").catch(() => []),
           api
-            .get<{ days: { day: string; amount: number; count: number }[] }>(`/returns/revenue-impact?start=${thisYearStart}&end=${todayInSriLanka()}`)
+            .get<{ days: { day: string; amount: number; count: number }[] }>(`/returns/revenue-impact?start=${thisYearStart}&end=${todayInShop()}`)
             .catch(() => ({ days: [] })),
         ]);
         if (cancelled) return;
@@ -243,7 +243,7 @@ export default function DashboardPage() {
   // revenue or shows up as if it were still an active order.
   const activeSales = allSales.filter((s) => !s.is_voided);
 
-  const todayIso = todayInSriLanka();
+  const todayIso = todayInShop();
   const todaySales = activeSales.filter((s) => s.date.startsWith(todayIso));
   // Net of what was returned or exchanged today — an item sold on an earlier
   // day and swapped today takes its value off today's figure.
@@ -325,20 +325,20 @@ export default function DashboardPage() {
         <Card>
           <p className="text-xs text-gray-500 mb-1">Today's sales</p>
           <p className="text-2xl font-semibold text-gray-900 tabular-nums">
-            Rs. {todayTotal.toLocaleString()}
+            {cur()}{todayTotal.toLocaleString()}
           </p>
           <p className="text-xs text-gray-500 mt-1">
             {todaySales.length === 0
               ? "No sales yet today"
               : `${todaySales.length} sale${todaySales.length === 1 ? "" : "s"} today`}
-            {todayReturned > 0 && ` · Rs. ${todayReturned.toLocaleString()} returned or exchanged`}
+            {todayReturned > 0 && ` · ${cur()}${todayReturned.toLocaleString()} returned or exchanged`}
           </p>
         </Card>
 
         <Card>
           <p className="text-xs text-gray-500 mb-1">Cash in hand</p>
           <p className="text-2xl font-semibold text-gray-900 tabular-nums">
-            Rs. {(cashTotal ?? 0).toLocaleString()}
+            {cur()}{(cashTotal ?? 0).toLocaleString()}
           </p>
           <p className="text-xs text-gray-500 mt-1">Physical currency on hand</p>
         </Card>
@@ -346,7 +346,7 @@ export default function DashboardPage() {
         <Card>
           <p className="text-xs text-gray-500 mb-1">Bank balance</p>
           <p className="text-2xl font-semibold text-gray-900 tabular-nums">
-            Rs. {(bankTotal ?? 0).toLocaleString()}
+            {cur()}{(bankTotal ?? 0).toLocaleString()}
           </p>
           <p className="text-xs text-gray-500 mt-1">Including cheques</p>
         </Card>
@@ -438,7 +438,7 @@ export default function DashboardPage() {
                   className="w-full flex items-center justify-between py-2.5 text-left hover:bg-gray-50 -mx-2 px-2 rounded transition"
                 >
                   <span className="text-sm text-gray-700">
-                    Couriers owe you — <span className="tabular-nums">Rs. {courierOwed.total.toLocaleString()}</span>
+                    Couriers owe you — <span className="tabular-nums">{cur()}{courierOwed.total.toLocaleString()}</span>
                     <span className="text-gray-400"> ({courierOwed.couriers} courier{courierOwed.couriers === 1 ? "" : "s"})</span>
                   </span>
                   <ArrowRight size={14} className="text-gray-400" />
@@ -476,7 +476,7 @@ export default function DashboardPage() {
                 >
                   <span className="text-sm text-gray-700">
                     {owingCustomers.length} customer{owingCustomers.length === 1 ? "" : "s"} owe you —{" "}
-                    <span className="tabular-nums">Rs. {customerOwedTotal.toLocaleString()}</span>
+                    <span className="tabular-nums">{cur()}{customerOwedTotal.toLocaleString()}</span>
                   </span>
                   <ArrowRight size={14} className="text-gray-400" />
                 </button>
@@ -489,7 +489,7 @@ export default function DashboardPage() {
                 >
                   <span className="text-sm text-gray-700">
                     Owe {owingSuppliers.length} supplier{owingSuppliers.length === 1 ? "" : "s"} —{" "}
-                    <span className="tabular-nums">Rs. {supplierOwedTotal.toLocaleString()}</span>
+                    <span className="tabular-nums">{cur()}{supplierOwedTotal.toLocaleString()}</span>
                   </span>
                   <ArrowRight size={14} className="text-gray-400" />
                 </button>
@@ -542,7 +542,7 @@ export default function DashboardPage() {
                           {c.customer_name}
                         </span>
                         <span className="text-gray-900 tabular-nums flex-shrink-0">
-                          Rs. {c.amount.toLocaleString()}
+                          {cur()}{c.amount.toLocaleString()}
                         </span>
                       </div>
                     ))}
@@ -565,7 +565,7 @@ export default function DashboardPage() {
                           {c.supplier_name}
                         </span>
                         <span className="text-gray-900 tabular-nums flex-shrink-0">
-                          Rs. {c.amount.toLocaleString()}
+                          {cur()}{c.amount.toLocaleString()}
                         </span>
                       </div>
                     ))}
@@ -595,7 +595,7 @@ export default function DashboardPage() {
             />
           </div>
         </div>
-        <p className="text-2xl font-semibold text-gray-900 tabular-nums mb-2">Rs. {revenueTotal.toLocaleString()}</p>
+        <p className="text-2xl font-semibold text-gray-900 tabular-nums mb-2">{cur()}{revenueTotal.toLocaleString()}</p>
         {loading ? <Loader size={34} label="" className="py-8" /> : <RevenueChart data={revenueSeries} />}
       </Card>
 

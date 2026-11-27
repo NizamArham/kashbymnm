@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { cur } from "../lib/shop";
 
 export interface RevenuePoint {
   label: string;
@@ -143,7 +144,7 @@ export function RevenueChart({ data, height = 220 }: { data: RevenuePoint[]; hei
             top: `${Math.max(0, (hovered.y / height) * 100 - 14)}%`,
           }}
         >
-          Rs. {hovered.value.toLocaleString()}
+          {cur()}{hovered.value.toLocaleString()}
           <span className="block text-xs text-gray-500 font-normal">{hovered.label}</span>
         </div>
       )}
@@ -284,9 +285,9 @@ export function RevenueProfitChart({ data, height = 260 }: { data: RevenueProfit
               top: `${Math.max(0, (Math.min(hovered.yRevenue, hovered.yProfit) / height) * 100 - 16)}%`,
             }}
           >
-            <span style={{ color: "#34D399" }}>Profit Rs. {hovered.profit.toLocaleString()}</span>
+            <span style={{ color: "#34D399" }}>Profit {cur()}{hovered.profit.toLocaleString()}</span>
             <span className="mx-1 text-gray-500">·</span>
-            <span>Revenue Rs. {hovered.revenue.toLocaleString()}</span>
+            <span>Revenue {cur()}{hovered.revenue.toLocaleString()}</span>
             <span className="block text-xs text-gray-500 font-normal">{hovered.label}</span>
           </div>
         )}

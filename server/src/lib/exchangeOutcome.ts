@@ -1,6 +1,7 @@
 import { db } from "../db/connection";
 import { exchangeForSale } from "./exchanges";
 import { REAL_OWED_SQL } from "./owedSql";
+import { cur } from "./shopSettings";
 
 // An exchange whose old items haven't come back yet, in numbers and in words: what they are worth, how much of it comes off what the customer
 // still owes on the replacement order once the items are received and checked, and how much becomes store credit. Everything is worked out from the
@@ -20,7 +21,7 @@ export interface ExchangeOutcome {
   text: string;
 }
 
-const rupees = (n: number) => `Rs. ${n.toLocaleString()}`;
+const rupees = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 export function exchangeOutcomeForSale(saleId: number): ExchangeOutcome | null {
   const exchange = exchangeForSale(saleId) as { status: string; advance_credit?: number | null; items: { status: string; title: string | null; size: string | null; applied_share: number }[] } | null;

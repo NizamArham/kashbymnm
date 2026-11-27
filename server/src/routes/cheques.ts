@@ -6,6 +6,7 @@ import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { computeFifoAllocation } from "./customers";
 import { logAudit } from "../lib/auditLog";
+import { cur } from "../lib/shopSettings";
 
 export const chequesRouter = Router();
 
@@ -183,7 +184,7 @@ chequesRouter.delete(
       "cheque_delete",
       "cheque_receipt",
       Number(req.params.id),
-      `Deleted in-hand cheque ${receipt.cheque_number} (Rs. ${receipt.amount.toLocaleString()})`
+      `Deleted in-hand cheque ${receipt.cheque_number} (${cur()}${receipt.amount.toLocaleString()})`
     );
 
     res.status(204).send();
@@ -425,7 +426,7 @@ chequesRouter.put(
     const data = clearInput.parse(req.body);
 
     const runClear = db.transaction(() => {
-      db.prepare(`UPDATE cheque_receipts SET status = 'cleared', cleared_at = datetime('now', '+330 minutes') WHERE id = ?`).run(req.params.id);
+      db.prepare(`UPDATE cheque_receipts SET status = 'cleared', cleared_at = shop_now() WHERE id = ?`).run(req.params.id);
 
       if (transfer) {
         db.prepare(
@@ -495,7 +496,7 @@ chequesRouter.put(
       }
 
       db.prepare(
-        `UPDATE cheque_receipts SET status = 'bounced', bounced_at = datetime('now', '+330 minutes'), bounced_reason = ? WHERE id = ?`
+        `UPDATE cheque_receipts SET status = 'bounced', bounced_at = shop_now(), bounced_reason = ? WHERE id = ?`
       ).run(data.reason, req.params.id);
     });
 
@@ -506,7 +507,7 @@ chequesRouter.put(
       "cheque_bounce",
       "cheque_receipt",
       Number(req.params.id),
-      `Cheque ${receipt.cheque_number} bounced (Rs. ${receipt.amount.toLocaleString()}) — ${data.reason}`
+      `Cheque ${receipt.cheque_number} bounced (${cur()}${receipt.amount.toLocaleString()}) — ${data.reason}`
     );
 
     const updated = db.prepare(`${CHEQUE_SELECT} WHERE cheque_receipts.id = ?`).get(req.params.id);
@@ -732,7 +733,7 @@ chequesRouter.put(
     if (issued.status !== "pending") throw new ApiError(409, `This cheque is already ${issued.status}`);
 
     const runClear = db.transaction(() => {
-      db.prepare(`UPDATE cheques_issued SET status = 'cleared', cleared_at = datetime('now', '+330 minutes') WHERE id = ?`).run(req.params.id);
+      db.prepare(`UPDATE cheques_issued SET status = 'cleared', cleared_at = shop_now() WHERE id = ?`).run(req.params.id);
       db.prepare(
         `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes)
          VALUES (?, 'expense', 'supplier_payment', 'cheque', ?, ?, ?)`
@@ -768,7 +769,7 @@ chequesRouter.put(
         db.prepare(`DELETE FROM supplier_payments WHERE id = ?`).run(issued.supplier_payment_id);
       }
       db.prepare(
-        `UPDATE cheques_issued SET status = 'bounced', bounced_at = datetime('now', '+330 minutes'), bounced_reason = ? WHERE id = ?`
+        `UPDATE cheques_issued SET status = 'bounced', bounced_at = shop_now(), bounced_reason = ? WHERE id = ?`
       ).run(data.reason, req.params.id);
     });
 
@@ -779,7 +780,7 @@ chequesRouter.put(
       "cheque_bounce",
       "cheque_issued",
       Number(req.params.id),
-      `Issued cheque ${issued.cheque_number} bounced (Rs. ${issued.amount.toLocaleString()}) — ${data.reason}`
+      `Issued cheque ${issued.cheque_number} bounced (${cur()}${issued.amount.toLocaleString()}) — ${data.reason}`
     );
 
     const updated = db

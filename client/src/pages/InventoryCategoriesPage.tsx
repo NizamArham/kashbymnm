@@ -30,6 +30,7 @@ import { Card, Input, ErrorText, EmptyState, Table, Th, Td, Badge, inventoryStat
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { readMemory, useRemembered, useRememberedScroll, writeMemory } from "../lib/viewMemory";
 import { FilterBreadcrumb } from "../components/FilterBreadcrumb";
+import { cur } from "../lib/shop";
 
 interface SelectedFilter {
   gender?: ProductGender;
@@ -44,7 +45,7 @@ type SortDir = "asc" | "desc";
 const summarizeVariants = summarizeProductVariants<InventoryUnit>;
 const ALL = "__all__";
 
-const rupees = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const rupees = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 
 function StockStat({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: "good" | "bad" }) {
   const color = tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : "text-gray-900";
@@ -815,7 +816,7 @@ export default function InventoryCategoriesPage() {
                         <Td className="text-right tabular-nums">{group.units.length}</Td>
                         <Td className="text-right tabular-nums">
                           {group.selling_price
-                            ? `Rs. ${group.selling_price.toLocaleString()}`
+                            ? `${cur()}${group.selling_price.toLocaleString()}`
                             : "—"}
                         </Td>
 
@@ -943,7 +944,7 @@ export default function InventoryCategoriesPage() {
                     </div>
                     <RowCardStats>
                       <RowCardStat label="In stock" value={group.units.length} />
-                      <RowCardStat label="Price" value={group.selling_price ? `Rs. ${group.selling_price.toLocaleString()}` : "—"} />
+                      <RowCardStat label="Price" value={group.selling_price ? `${cur()}${group.selling_price.toLocaleString()}` : "—"} />
                     </RowCardStats>
                     {isExpanded && (
                       <div className="mt-3 space-y-1.5 border-t border-gray-100 pt-3" onClick={(e) => e.stopPropagation()}>

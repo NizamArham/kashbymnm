@@ -14,6 +14,7 @@ import {
 import { Button, ErrorText, Modal } from "./ui";
 import { useAdminApproval } from "./AdminApproval";
 import { OnDemandFareInput, OnDemandPaidByPicker } from "./OnDemandFareFields";
+import { cur } from "../lib/shop";
 
 // Switch which delivery partner an order ships with, any time before the
 // courier actually has it. Shared by the Deliveries list (inline) and the
@@ -122,7 +123,7 @@ export default function ChangePartnerModal({
 
         {target && !isOnDemand && (
           <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 mb-4">
-            The delivery charge (Rs. {delivery.delivery_fee.toLocaleString()}
+            The delivery charge ({cur()}{delivery.delivery_fee.toLocaleString()}
             {delivery.is_free_delivery ? ", free" : ""}) and COD stay as they are.
           </p>
         )}

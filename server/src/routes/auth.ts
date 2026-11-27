@@ -135,7 +135,7 @@ authRouter.post(
     const { login_activity_id } = bodySchema.parse(req.body);
 
     if (login_activity_id) {
-      db.prepare(`UPDATE login_activity SET logout_at = datetime('now', '+330 minutes') WHERE id = ? AND user_id = ?`).run(
+      db.prepare(`UPDATE login_activity SET logout_at = shop_now() WHERE id = ? AND user_id = ?`).run(
         login_activity_id,
         req.user!.id
       );
@@ -144,7 +144,7 @@ authRouter.post(
       // in case the frontend didn't have the id handy (e.g. after a
       // page reload wiped in-memory state).
       db.prepare(
-        `UPDATE login_activity SET logout_at = datetime('now', '+330 minutes')
+        `UPDATE login_activity SET logout_at = shop_now()
          WHERE user_id = ? AND logout_at IS NULL
          ORDER BY id DESC LIMIT 1`
       ).run(req.user!.id);

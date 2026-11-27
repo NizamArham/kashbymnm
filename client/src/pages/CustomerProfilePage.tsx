@@ -21,6 +21,7 @@ import CustomerPaymentHistoryPage from "./CustomerPaymentHistoryPage";
 import CustomerLoyaltyHistoryPage from "./CustomerLoyaltyHistoryPage";
 import { useConfirm } from "../components/Feedback";
 import { formatDate } from "../lib/dates";
+import { cur, sym, shopName } from "../lib/shop";
 
 function whatsappLink(phone: string): string {
   return `https://wa.me/${whatsappNumber(phone)}`;
@@ -29,13 +30,13 @@ function whatsappLink(phone: string): string {
 function paymentReceiptMessage(name: string, amount: number, remainingBalance: number, fromStoreCredit = false): string {
   if (fromStoreCredit) {
     return remainingBalance <= 0
-      ? `Hi ${name}, we've used Rs. ${amount.toLocaleString()} of your M&M Clothing store credit toward your account — it's now fully settled. Thank you so much, and see you again soon.`
-      : `Hi ${name}, we've used Rs. ${amount.toLocaleString()} of your M&M Clothing store credit toward your account. Your balance now stands at Rs. ${remainingBalance.toLocaleString()}. Thank you!`;
+      ? `Hi ${name}, we've used ${cur()}${amount.toLocaleString()} of your ${shopName()} store credit toward your account — it's now fully settled. Thank you so much, and see you again soon.`
+      : `Hi ${name}, we've used ${cur()}${amount.toLocaleString()} of your ${shopName()} store credit toward your account. Your balance now stands at ${cur()}${remainingBalance.toLocaleString()}. Thank you!`;
   }
   if (remainingBalance <= 0) {
-    return `Hi ${name}, we've received your payment of Rs. ${amount.toLocaleString()} — your account with M&M Clothing is now fully settled. Thank you so much for your trust, and see you again soon.`;
+    return `Hi ${name}, we've received your payment of ${cur()}${amount.toLocaleString()} — your account with ${shopName()} is now fully settled. Thank you so much for your trust, and see you again soon.`;
   }
-  return `Hi ${name}, thank you for your payment of Rs. ${amount.toLocaleString()}. Your M&M Clothing balance now stands at Rs. ${remainingBalance.toLocaleString()}. Whenever it's convenient, feel free to settle the rest — no rush at all. We really appreciate you.`;
+  return `Hi ${name}, thank you for your payment of ${cur()}${amount.toLocaleString()}. Your ${shopName()} balance now stands at ${cur()}${remainingBalance.toLocaleString()}. Whenever it's convenient, feel free to settle the rest — no rush at all. We really appreciate you.`;
 }
 
 type PaymentMethod = "cash" | "bank_transfer" | "cheque" | "other";
@@ -87,11 +88,11 @@ function BillPicker({ bills, picked, onToggle }: { bills: OpenBill[] | null; pic
               </span>
               <span className="block text-xs text-gray-500">
                 {b.amount_paid > 0
-                  ? `Part paid · Rs. ${b.amount_paid.toLocaleString()} of Rs. ${b.total.toLocaleString()} paid`
-                  : `Unpaid · Rs. ${b.total.toLocaleString()}`}
+                  ? `Part paid · ${cur()}${b.amount_paid.toLocaleString()} of ${cur()}${b.total.toLocaleString()} paid`
+                  : `Unpaid · ${cur()}${b.total.toLocaleString()}`}
               </span>
             </span>
-            <span className="text-xs font-medium text-gray-900 tabular-nums flex-shrink-0">Rs. {b.owed.toLocaleString()}</span>
+            <span className="text-xs font-medium text-gray-900 tabular-nums flex-shrink-0">{cur()}{b.owed.toLocaleString()}</span>
           </label>
         );
       })}
@@ -138,7 +139,7 @@ function PaymentPreviewPane({
         {preview.allocations.map((a) => (
           <div key={a.sale_id} className="flex items-center justify-between px-3 py-2 text-xs">
             <span className="text-gray-700">{a.invoice}</span>
-            <span className="tabular-nums text-gray-900">Rs. {a.applied.toLocaleString()}</span>
+            <span className="tabular-nums text-gray-900">{cur()}{a.applied.toLocaleString()}</span>
           </div>
         ))}
       </div>
@@ -148,7 +149,7 @@ function PaymentPreviewPane({
           <div className="flex justify-between">
             <span className="text-gray-500">New balance</span>
             <span className="font-medium text-gray-900 tabular-nums">
-              Rs. {newBalance.toLocaleString()}
+              {cur()}{newBalance.toLocaleString()}
             </span>
           </div>
         ) : (
@@ -161,7 +162,7 @@ function PaymentPreviewPane({
           <div className="flex justify-between">
             <span className="text-gray-500">Left as credit</span>
             <span className="font-medium text-gray-900 tabular-nums">
-              Rs. {preview.unapplied.toLocaleString()}
+              {cur()}{preview.unapplied.toLocaleString()}
             </span>
           </div>
         )}
@@ -471,14 +472,14 @@ export default function CustomerProfilePage() {
     }
     const usingCredit = paymentMethod === "other" && deductFromCredit;
     if (usingCredit && amount > payingCustomer.store_credit_balance) {
-      setPaymentError(`Only Rs. ${payingCustomer.store_credit_balance.toLocaleString()} of store credit is available.`);
+      setPaymentError(`Only ${cur()}${payingCustomer.store_credit_balance.toLocaleString()} of store credit is available.`);
       return;
     }
 
     if (pickedBills.length > 0) {
       const owedOnPicked = (openBills ?? []).filter((b) => pickedBills.includes(b.sale_id)).reduce((sum, b) => sum + b.owed, 0);
       if (amount > owedOnPicked + 0.009) {
-        setPaymentError(`That's more than the Rs. ${owedOnPicked.toLocaleString()} owed on the bills you ticked — lower the amount or tick more bills.`);
+        setPaymentError(`That's more than the ${cur()}${owedOnPicked.toLocaleString()} owed on the bills you ticked — lower the amount or tick more bills.`);
         return;
       }
     }
@@ -951,7 +952,7 @@ export default function CustomerProfilePage() {
             <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
               <p className="text-xs text-gray-500">Balance due</p>
               <p className={`mt-0.5 text-lg font-semibold tabular-nums ${customer.balance_due > 0 ? "text-red-600" : "text-gray-900"}`}>
-                {customer.balance_due > 0 ? `Rs. ${customer.balance_due.toLocaleString()}` : "Settled"}
+                {customer.balance_due > 0 ? `${cur()}${customer.balance_due.toLocaleString()}` : "Settled"}
               </p>
             </div>
             <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
@@ -966,7 +967,7 @@ export default function CustomerProfilePage() {
             <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
               <p className="text-xs text-gray-500">Store credit</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-gray-900">
-                {customer.store_credit_balance > 0 ? `Rs. ${customer.store_credit_balance.toLocaleString()}` : "—"}
+                {customer.store_credit_balance > 0 ? `${cur()}${customer.store_credit_balance.toLocaleString()}` : "—"}
               </p>
               {customer.store_credit_balance > 0 && creditBreakdown.length > 0 && (
                 <div className="mt-1 space-y-1">
@@ -975,7 +976,7 @@ export default function CustomerProfilePage() {
                     const urgent = daysLeft !== null && daysLeft <= 14;
                     return (
                       <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="text-xs text-gray-500">+ Rs. {g.amount.toLocaleString()}</span>
+                        <span className="text-xs text-gray-500">+ {cur()}{g.amount.toLocaleString()}</span>
                         {g.expires_at && (
                           <Badge
                             label={`${formatDate(g.expires_at)}${daysLeft !== null ? ` · ${daysLeft}d left` : ""}`}
@@ -1374,7 +1375,7 @@ export default function CustomerProfilePage() {
           subtitle={
             <>
               {payingCustomer.name} · owes{" "}
-              <span className="text-gray-600 font-medium">Rs. {payingCustomer.balance_due.toLocaleString()}</span>
+              <span className="text-gray-600 font-medium">{cur()}{payingCustomer.balance_due.toLocaleString()}</span>
             </>
           }
           footer={
@@ -1457,14 +1458,14 @@ export default function CustomerProfilePage() {
                             </label>
                             <p className={`text-xs mt-1 ${payingCustomer.store_credit_balance > 0 ? "text-gray-600" : "text-gray-500"}`}>
                               {payingCustomer.store_credit_balance > 0
-                                ? `Rs. ${payingCustomer.store_credit_balance.toLocaleString()} store credit available — no money is taken; the credit is used up against what they owe.`
+                                ? `${cur()}${payingCustomer.store_credit_balance.toLocaleString()} store credit available — no money is taken; the credit is used up against what they owe.`
                                 : "This customer has no store credit available."}
                             </p>
                           </div>
                         )}
 
                         <div>
-                          <Label>{paymentMethod === "other" && deductFromCredit ? "Amount to deduct from store credit (Rs.)" : "Amount received (Rs.)"}</Label>
+                          <Label>{paymentMethod === "other" && deductFromCredit ? `Amount to deduct from store credit (${sym()})` : `Amount received (${sym()})`}</Label>
                           <MoneyInput
                             bare
                             value={paymentAmount}
@@ -1619,7 +1620,7 @@ export default function CustomerProfilePage() {
                           </p>
                           {chequeList.length > 0 && (
                             <p className="text-xs text-gray-500">
-                              Total <span className="text-gray-900 font-semibold tabular-nums">Rs. {chequeListTotal.toLocaleString()}</span>
+                              Total <span className="text-gray-900 font-semibold tabular-nums">{cur()}{chequeListTotal.toLocaleString()}</span>
                             </p>
                           )}
                         </div>
@@ -1740,7 +1741,7 @@ export default function CustomerProfilePage() {
           size="sm"
           onClose={() => setRedeemTarget(null)}
           title={`Redeem points — ${redeemTarget.name}`}
-          subtitle="1 point = Rs. 1 of store credit. Redeemable now that this customer has reached the 500-point minimum."
+          subtitle={`1 point = ${cur()}1 of store credit. Redeemable now that this customer has reached the 500-point minimum.`}
           footer={
             <>
               <Button onClick={() => setRedeemTarget(null)}>Cancel</Button>
@@ -1765,7 +1766,7 @@ export default function CustomerProfilePage() {
               </FormGroup>
               {redeemPoints && !isNaN(parseInt(redeemPoints, 10)) && (
                 <p className="text-xs text-gray-500 mb-2">
-                  = Rs. {parseInt(redeemPoints, 10).toLocaleString()} store credit
+                  = {cur()}{parseInt(redeemPoints, 10).toLocaleString()} store credit
                 </p>
               )}
               {redeemError && <ErrorText>{redeemError}</ErrorText>}

@@ -12,6 +12,7 @@ import ChangePartnerModal from "./ChangePartnerModal";
 import { CountryCityFields } from "./CountryCityFields";
 import { addressText, isInternational } from "../lib/address";
 import { previewPdf } from "../lib/pdfPreview";
+import { cur, shopFileTag, shopName } from "../lib/shop";
 
 function formatLabelDate(d: Date): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -76,10 +77,10 @@ export default function PackWaybillModal({
   // Return-section footer — editable per waybill, defaulting to the
   // shop's usual details but adjustable if a specific order needs to
   // return somewhere else.
-  const [returnBusinessName, setReturnBusinessName] = useState("M&M Clothing");
-  const [returnAddress, setReturnAddress] = useState("78/2 Anderson Rd, Dehiwala,\nSri Lanka.");
-  const [returnPhone, setReturnPhone] = useState("+94 70-5500174");
-  const [returnWebsite, setReturnWebsite] = useState("www.mnmclothing.lk");
+  const [returnBusinessName, setReturnBusinessName] = useState(shopName());
+  const [returnAddress, setReturnAddress] = useState("");
+  const [returnPhone, setReturnPhone] = useState("");
+  const [returnWebsite, setReturnWebsite] = useState("");
 
   const labelRef = useRef<HTMLDivElement>(null);
   const barcodeRef = useRef<SVGSVGElement>(null);
@@ -246,7 +247,7 @@ export default function PackWaybillModal({
   // that goes inside for the customer to stick on it.
   const exchangeReturnItems = returnItemsOf(delivery.exchange);
   const buildPdf = () => (exchangeReturnItems ? generateExchangeWaybillsPdf(labelData, exchangeReturnItems) : generateWaybillLabelPdf(labelData));
-  const pdfName = `M&M_${exchangeReturnItems ? "Exchange_Waybills" : "Waybill"}_${trackingNumber}.pdf`;
+  const pdfName = `${shopFileTag()}_${exchangeReturnItems ? "Exchange_Waybills" : "Waybill"}_${trackingNumber}.pdf`;
 
   function validate(): boolean {
     if (!trackingNumber.trim()) {
@@ -411,7 +412,7 @@ export default function PackWaybillModal({
               {paymentType === "COD" && (
                 <div className="flex justify-between mt-1">
                   <span className="text-gray-500">COD to collect</span>
-                  <span className="font-semibold text-gray-900">Rs. {codAmount.toLocaleString()}</span>
+                  <span className="font-semibold text-gray-900">{cur()}{codAmount.toLocaleString()}</span>
                 </div>
               )}
               {delivery.delivery_paid_by || delivery.rider_direct ? (
@@ -420,7 +421,7 @@ export default function PackWaybillModal({
                   <span className="font-medium text-gray-900">
                     {delivery.rider_direct
                       ? "Customer pays the rider directly"
-                      : `${delivery.actual_fare == null ? "To be confirmed" : `Rs. ${delivery.actual_fare.toLocaleString()}`} · ${
+                      : `${delivery.actual_fare == null ? "To be confirmed" : `${cur()}${delivery.actual_fare.toLocaleString()}`} · ${
                           delivery.delivery_paid_by === "shop" ? "free — we pay" : "customer pays"
                         }`}
                   </span>

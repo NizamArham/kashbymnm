@@ -13,6 +13,7 @@ import { useAdminApproval } from "../components/AdminApproval";
 import { formatDate } from "../lib/dates";
 import { whatsappNumber } from "../lib/phone";
 import { useToast } from "../components/Feedback";
+import { cur } from "../lib/shop";
 
 type CustomerSortKey = "priority" | "code" | "name" | "phone" | "loyalty" | "balance" | "last_order";
 // What the Filter ticks mean. Ticks in the same group are "either" (Owes me + Has store credit shows both kinds of people); ticks in
@@ -505,12 +506,12 @@ export default function ViewCustomersPage() {
           )}
           {balanceSel.includes("owes") && segmentCustomers.length > 0 && (
             <p className="mb-3 text-xs text-gray-500">
-              {segmentCustomers.length} customer{segmentCustomers.length === 1 ? " owes" : "s owe"} <span className="font-medium text-red-600">Rs. {owedTotal.toLocaleString()}</span> in total
+              {segmentCustomers.length} customer{segmentCustomers.length === 1 ? " owes" : "s owe"} <span className="font-medium text-red-600">{cur()}{owedTotal.toLocaleString()}</span> in total
             </p>
           )}
           {balanceSel.includes("credit") && segmentCustomers.length > 0 && (
             <p className="mb-3 text-xs text-gray-500">
-              {segmentCustomers.length} customer{segmentCustomers.length === 1 ? " holds" : "s hold"} <span className="font-medium text-green-700">Rs. {creditTotal.toLocaleString()}</span> in store credit
+              {segmentCustomers.length} customer{segmentCustomers.length === 1 ? " holds" : "s hold"} <span className="font-medium text-green-700">{cur()}{creditTotal.toLocaleString()}</span> in store credit
             </p>
           )}
         </>
@@ -605,7 +606,7 @@ export default function ViewCustomersPage() {
                     </Td>
                     {(isAdmin || showingCredit) && (
                       <Td align="right" className={netBalance < 0 ? "text-red-600 font-medium" : netBalance > 0 ? "text-green-700 font-medium" : ""}>
-                        {netBalance === 0 ? "—" : netBalance > 0 ? `+Rs. ${netBalance.toLocaleString()}` : `-Rs. ${Math.abs(netBalance).toLocaleString()}`}
+                        {netBalance === 0 ? "—" : netBalance > 0 ? `+${cur()}${netBalance.toLocaleString()}` : `-${cur()}${Math.abs(netBalance).toLocaleString()}`}
                       </Td>
                     )}
                     <Td>{c.last_order_date ? formatDate(c.last_order_date) : "—"}</Td>
@@ -644,7 +645,7 @@ export default function ViewCustomersPage() {
                       label="Balance"
                       value={
                         <span className={netBalance < 0 ? "text-red-600" : netBalance > 0 ? "text-green-700" : ""}>
-                          {netBalance === 0 ? "—" : netBalance > 0 ? `+Rs. ${netBalance.toLocaleString()}` : `-Rs. ${Math.abs(netBalance).toLocaleString()}`}
+                          {netBalance === 0 ? "—" : netBalance > 0 ? `+${cur()}${netBalance.toLocaleString()}` : `-${cur()}${Math.abs(netBalance).toLocaleString()}`}
                         </span>
                       }
                     />

@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import { Sale, SaleItem, BusinessInfo } from "./types";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
+import { drawBrand } from "./logo";
 import { barcodePng } from "./waybillLabelPdf";
 import { waybillShopCode } from "./delivery";
 import { api } from "./api";
@@ -8,6 +8,7 @@ import { whatsappNumber } from "./phone";
 import { previewPdf } from "./pdfPreview";
 import { billedTotal, hasReturnAdjustment } from "./billedTotal";
 import { addressText } from "./address";
+import { cur, code, shopName } from "./shop";
 
 // ---------------------------------------------------------------------
 // Shared helpers
@@ -94,7 +95,7 @@ function formatDate(iso: string): string {
 }
 
 function money(n: number): string {
-  return `Rs. ${n.toLocaleString()}`;
+  return `${cur()}${n.toLocaleString()}`;
 }
 
 // The A4 invoice states its currency once, in a footnote, rather than
@@ -106,28 +107,18 @@ export function amountOnly(n: number): string {
   return `${n.toLocaleString()}/-`;
 }
 
-export function amountLKR(n: number): string {
-  return `LKR ${n.toLocaleString()}/-`;
+export function amountWithCode(n: number): string {
+  return `${code()} ${n.toLocaleString()}/-`;
 }
 
-// The shop's own account — shown on the invoice only when there's an
-// actual credit balance to pay off, so a customer with an unpaid
-// credit bill knows exactly where to send it without having to ask.
-// These are only the FALLBACK values, used when General Settings
-// hasn't been filled in yet — the real source of truth is the
-// business_info record (see downloadA4Pdf), so editing the bank
-// details there actually changes what prints here.
-const SHOP_ACCOUNT_NAME = "M&M Clothing";
-const SHOP_ACCOUNT_NUMBER = "028010029170";
-const SHOP_BANK_NAME = "Hatton National Bank";
-
-// The shop's bank details for anything a customer pays into — from General
-// Settings, falling back to the defaults above if they were never filled in.
+// The shop's own account — shown on the invoice only when there's an actual credit balance to pay off, so a customer with an unpaid
+// credit bill knows exactly where to send it without having to ask. It comes from Settings → Business Info (the business_info record);
+// a shop that hasn't entered an account simply has none printed — nothing is filled in on its behalf.
 export function shopBankDetails(info: BusinessInfo | null | undefined) {
   return {
-    accountName: info?.bank_account_name || SHOP_ACCOUNT_NAME,
-    accountNumber: info?.bank_account_no || SHOP_ACCOUNT_NUMBER,
-    bankName: info?.bank_name || SHOP_BANK_NAME,
+    accountName: info?.bank_account_name || info?.business_name || "",
+    accountNumber: info?.bank_account_no || "",
+    bankName: info?.bank_name || "",
   };
 }
 
@@ -331,9 +322,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
     const bcHeight = Math.min(14, bcWidth / barcode.aspect);
     doc.addImage(barcode.dataUrl, "PNG", marginX, y - 6, bcWidth, bcHeight, undefined, "FAST");
   }
-  const logoWidth = 42;
-  const logoHeight = logoWidth / NAME_LOGO_ASPECT_RATIO;
-  doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", rightX - logoWidth, y - 8, logoWidth, logoHeight, undefined, "SLOW");
+  drawBrand(doc, { anchor: "right", x: rightX, y: y - 8, w: 42, fontSize: 16 });
   y += 20;
 
   // A quotation needs to read as unmistakably NOT a tax invoice the
@@ -585,7 +574,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
   doc.setTextColor(20);
   doc.text(adjusted ? "Total after return" : "Total", totalsX, y);
   doc.setFontSize(12);
-  doc.text(amountLKR(sale.total), rightX, y, { align: "right" });
+  doc.text(amountWithCode(sale.total), rightX, y, { align: "right" });
   doc.setFontSize(10);
 
   if (storeCredit > 0) {
@@ -619,7 +608,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
     doc.setTextColor(20);
     doc.text("Balance Due", totalsX, y);
     doc.setFontSize(12);
-    doc.text(amountLKR(amountOwed), rightX, y, { align: "right" });
+    doc.text(amountWithCode(amountOwed), rightX, y, { align: "right" });
     doc.setFontSize(10);
   }
 
@@ -648,7 +637,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
     doc.setTextColor(20);
     doc.text("Amount to pay", totalsX, y);
     doc.setFontSize(12);
-    doc.text(amountLKR(quote.amount_to_pay), rightX, y, { align: "right" });
+    doc.text(amountWithCode(quote.amount_to_pay), rightX, y, { align: "right" });
     doc.setFontSize(9.5);
     doc.setTextColor(90);
   }
@@ -691,7 +680,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
       doc.setTextColor(20);
       doc.text("Total incl. Delivery", totalsX, y);
       doc.setFontSize(12);
-      doc.text(amountLKR(delivery.payable), rightX, y, { align: "right" });
+      doc.text(amountWithCode(delivery.payable), rightX, y, { align: "right" });
     }
     // The line that answers "did they pay for delivery?" — spelled out
     // rather than left to be inferred from the numbers above. When the
@@ -705,7 +694,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
       doc.setTextColor(20);
       if (delivery.state === "due") {
         doc.text("Pay on Delivery", totalsX, y);
-        doc.text(amountLKR(delivery.cod), rightX, y, { align: "right" });
+        doc.text(amountWithCode(delivery.cod), rightX, y, { align: "right" });
       } else {
         doc.text("Delivery Fee", totalsX, y);
         doc.text(delivery.state === "paid" ? "PAID" : "COLLECTED", rightX, y, { align: "right" });
@@ -784,10 +773,10 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
     // already stated in the totals block above.
     if (delivery && (delivery.free || delivery.exchange) && delivery.state === "due") {
       // Free delivery, or an exchange: what's paid on delivery is the COD figure.
-      kvRow("Pay", (x, yy) => doc.text(`${delivery.cod.toLocaleString()}LKR on delivery`, x, yy));
+      kvRow("Pay", (x, yy) => doc.text(`${delivery.cod.toLocaleString()}${code()} on delivery`, x, yy));
     } else if (delivery && !delivery.free && !delivery.exchange && delivery.payable !== null) {
       if (delivery.state === "due") {
-        kvRow("Pay", (x, yy) => doc.text(`${delivery.cod.toLocaleString()}LKR on delivery`, x, yy));
+        kvRow("Pay", (x, yy) => doc.text(`${delivery.cod.toLocaleString()}${code()} on delivery`, x, yy));
       } else {
         kvRow("Delivery Fee", (x, yy) => doc.text(delivery.state === "paid" ? "Paid" : "Collected on delivery", x, yy));
       }
@@ -795,11 +784,11 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
       // An exchange with nothing left to collect at the door (paid up front, or the old items cover it).
       kvRow("Pay", (x, yy) => doc.text("Nothing on delivery", x, yy));
     } else if (quote) {
-      kvRow("Pay", (x, yy) => doc.text(`${quote.amount_to_pay.toLocaleString()}LKR`, x, yy));
+      kvRow("Pay", (x, yy) => doc.text(`${quote.amount_to_pay.toLocaleString()}${code()}`, x, yy));
     } else if (isQuotation) {
-      kvRow("Pay", (x, yy) => doc.text(`${sale.total.toLocaleString()}LKR`, x, yy));
+      kvRow("Pay", (x, yy) => doc.text(`${sale.total.toLocaleString()}${code()}`, x, yy));
     } else {
-      kvRow("Total", (x, yy) => doc.text(`${sale.total.toLocaleString()}LKR`, x, yy));
+      kvRow("Total", (x, yy) => doc.text(`${sale.total.toLocaleString()}${code()}`, x, yy));
     }
   }
 
@@ -808,14 +797,18 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
     // two read together at a glance instead of the figure being up in the
     // totals block. (Only the balance: if part was already paid, that's
     // what is left to pay, not the full total.)
-    if (showBalance) kvRow("Pay", (x, yy) => doc.text(`${amountOwed.toLocaleString()}LKR`, x, yy));
+    if (showBalance) kvRow("Pay", (x, yy) => doc.text(`${amountOwed.toLocaleString()}${code()}`, x, yy));
     const { accountName, accountNumber, bankName } = shopBankDetails(businessInfo);
-    kvRow("Pay Here", (x, yy) => doc.text(accountName, x, yy));
-    doc.setTextColor(20);
-    doc.text(accountNumber, valueX, y);
-    y += 5.8;
-    doc.text(bankName, valueX, y);
-    y += 5.8;
+    if (accountNumber) {
+      kvRow("Pay Here", (x, yy) => doc.text(accountName, x, yy));
+      doc.setTextColor(20);
+      doc.text(accountNumber, valueX, y);
+      y += 5.8;
+      if (bankName) {
+        doc.text(bankName, valueX, y);
+        y += 5.8;
+      }
+    }
   }
 
   y += 4;
@@ -825,7 +818,7 @@ export function generateA4Pdf(sale: Sale, businessInfo?: BusinessInfo | null): j
   doc.text(
     isQuotation
       ? "This is a payment request, not a tax invoice — send the payment and we'll get your order ready."
-      : `Thank you for shopping with ${businessInfo?.business_name || "M&M Clothing"}!`,
+      : `Thank you for shopping with ${businessInfo?.business_name || shopName()}!`,
     marginX,
     y
   );
@@ -894,10 +887,8 @@ export function generateThermalPdf(sale: Sale): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: [widthMm, estimatedHeight] });
   let y = 8;
 
-  const logoWidth = 40;
-  const logoHeight = logoWidth / NAME_LOGO_ASPECT_RATIO;
-  doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", (widthMm - logoWidth) / 2, y, logoWidth, logoHeight, undefined, "SLOW");
-  y += logoHeight + 3;
+  const brandHeight = drawBrand(doc, { anchor: "center", x: widthMm / 2, y, w: 40, fontSize: 13 });
+  y += brandHeight + 3;
   doc.setFont("courier", "normal");
   doc.setFontSize(7.5);
   doc.text(isQuotation ? "Payment Request" : "POS Receipt", widthMm / 2, y, { align: "center" });
@@ -1187,7 +1178,7 @@ export function buildWhatsAppMessage(sale: Sale, businessInfo?: BusinessInfo | n
   const items = groupSaleItemsForDisplay(sale.items ?? [], { wholesale: !!sale.is_wholesale });
   const lines: string[] = [];
 
-  lines.push(`*${businessInfo?.business_name || "M&M Clothing"} — ${isQuotation ? "Payment Request" : "Receipt"}*`);
+  lines.push(`*${businessInfo?.business_name || shopName()} — ${isQuotation ? "Payment Request" : "Receipt"}*`);
   lines.push(`${isQuotation ? "Payment request" : "Invoice"}: ${sale.invoice}`);
   lines.push(`Date: ${formatDate(sale.date)}`);
   lines.push(`Order Type: ${orderTypeLabel(sale)}`);
@@ -1228,7 +1219,7 @@ export function buildWhatsAppMessage(sale: Sale, businessInfo?: BusinessInfo | n
     }
     if (!quote && sale.total > 0) {
       const bank = shopBankDetails(businessInfo);
-      lines.push(`Pay to: ${[bank.accountName, bank.accountNumber, bank.bankName].filter(Boolean).join(" · ")}`);
+      if (bank.accountNumber) lines.push(`Pay to: ${[bank.accountName, bank.accountNumber, bank.bankName].filter(Boolean).join(" · ")}`);
     }
     if (sale.quotation_valid_until) lines.push(`Pay by: ${formatDate(sale.quotation_valid_until)}`);
     lines.push("");

@@ -12,12 +12,15 @@ import { getPartner, planDelivery, isOverseasCountry, holdsCod, OnDemandPaidBy }
 import { logAudit } from "../lib/auditLog";
 import { cancelExchangeForSale, exchangeForSale, recentExchangesBySale, restockSaleUnits } from "../lib/exchanges";
 import { liveCod } from "../lib/deliveryCod";
+import { cur, homeCountryKey, shopName } from "../lib/shopSettings";
 
 export const deliveriesRouter = Router();
 
-// A delivery is international when its address has a country that isn't Sri Lanka (an address with no country is a Sri Lankan one).
-const INTERNATIONAL_SQL = `(customer_addresses.country IS NOT NULL AND TRIM(customer_addresses.country) <> ''
-  AND LOWER(REPLACE(TRIM(customer_addresses.country), ' ', '')) <> 'srilanka')`;
+// A delivery is international when its address has a country that isn't the shop's own (an address with no country is a home one).
+// The country is letters only (see homeCountryKey), so it is safe to write into the query; it is read each time, so changing the shop's
+// country in Settings applies at once.
+const internationalSql = () => `(customer_addresses.country IS NOT NULL AND TRIM(customer_addresses.country) <> ''
+  AND LOWER(REPLACE(TRIM(customer_addresses.country), ' ', '')) <> '${homeCountryKey()}')`;
 
 // The shipping pipeline is for the cashier too: see the orders, pack and print the waybill, dispatch, check
 // whether a parcel was delivered. What it costs and what the courier is owed (couriers, settlements, charges)
@@ -67,7 +70,7 @@ deliveriesRouter.get(
                 sales.amount_paid as sale_amount_paid, sales.customer_id as customer_id,
                 customers.name as customer_name, customers.phone as customer_phone,
                 customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
-                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
+                customer_addresses.country, ${internationalSql()} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -119,7 +122,7 @@ deliveriesRouter.put(
     if (!existing) throw new ApiError(404, "Delivery not found");
     if (existing.delivery_status !== "dispatched") throw new ApiError(409, "Only a dispatched parcel can be on its way back.");
     if (existing.coming_back_at) throw new ApiError(409, "This parcel is already marked as on its way back.");
-    db.prepare(`UPDATE deliveries SET coming_back_at = datetime('now', '+330 minutes') WHERE id = ?`).run(existing.id);
+    db.prepare(`UPDATE deliveries SET coming_back_at = shop_now() WHERE id = ?`).run(existing.id);
     logAudit(actorOf(req), "delivery_coming_back", "sale", existing.sale_id, `${existing.invoice}: couldn't be delivered — on its way back to the shop`);
     res.json(db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(existing.id));
   })
@@ -148,7 +151,7 @@ deliveriesRouter.get(
                 sales.amount_paid as sale_amount_paid, sales.customer_id as customer_id,
                 customers.name as customer_name, customers.phone as customer_phone,
                 customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
-                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
+                customer_addresses.country, ${internationalSql()} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -232,7 +235,7 @@ deliveriesRouter.put(
     const updated = db
       .prepare(
         `SELECT deliveries.*, customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
-                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
+                customer_addresses.country, ${internationalSql()} AS is_international
          FROM deliveries
          LEFT JOIN customer_addresses ON customer_addresses.id = deliveries.address_id
          WHERE deliveries.id = ?`
@@ -256,7 +259,7 @@ deliveriesRouter.post(
         `SELECT deliveries.*, sales.invoice, sales.customer_id, sales.total as sale_total, sales.amount_paid as sale_amount_paid,
                 customers.name as customer_name, customers.phone as customer_phone,
                 customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
-                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
+                customer_addresses.country, ${internationalSql()} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -287,11 +290,11 @@ deliveriesRouter.post(
 
     const result = await citypakCreateOrder({
       reference: delivery.invoice,
-      from_name: business.business_name || "M&M Clothing",
+      from_name: business.business_name || (shopName() || "Your shop"),
       from_address_line_1: business.address_line1,
       from_address_line_2: business.address_line2 || undefined,
       from_address_line_4: business.city,
-      from_contact_name: business.business_name || "M&M Clothing",
+      from_contact_name: business.business_name || (shopName() || "Your shop"),
       from_contact_1: business.phone,
       to_name: delivery.customer_name || "Customer",
       to_address_line_1: delivery.address_line1,
@@ -338,7 +341,7 @@ deliveriesRouter.post(
         `SELECT deliveries.*, sales.invoice, sales.total as sale_total, sales.amount_paid as sale_amount_paid,
                 customers.name as customer_name, customers.phone as customer_phone, customers.phone2 as customer_phone2,
                 customer_addresses.address_line1, customer_addresses.address_line2, customer_addresses.city,
-                customer_addresses.country, ${INTERNATIONAL_SQL} AS is_international
+                customer_addresses.country, ${internationalSql()} AS is_international
          FROM deliveries
          JOIN sales ON sales.id = deliveries.sale_id
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -435,7 +438,7 @@ function repriceOnDemand(
   if (d.fee_paid > plan.fee) {
     throw new ApiError(
       409,
-      `The customer already paid Rs. ${d.fee_paid.toLocaleString()} for delivery, which is more than the Rs. ${plan.fee.toLocaleString()} this would charge — choose "Customer pays" with a fare of at least that.`
+      `The customer already paid ${cur()}${d.fee_paid.toLocaleString()} for delivery, which is more than the ${cur()}${plan.fee.toLocaleString()} this would charge — choose "Customer pays" with a fare of at least that.`
     );
   }
   const cod = d.sale_payment_method === "credit" ? plan.fee : Math.max(0, d.cod_amount - d.delivery_fee + plan.fee);
@@ -598,7 +601,7 @@ deliveriesRouter.put(
 
     const what = plan.riderDirect
       ? "customer pays the rider directly"
-      : `fare Rs. ${plan.actualFare!.toLocaleString()}, ${plan.paidBy === "shop" ? "we pay (free delivery)" : "charged to the customer"}`;
+      : `fare ${cur()}${plan.actualFare!.toLocaleString()}, ${plan.paidBy === "shop" ? "we pay (free delivery)" : "charged to the customer"}`;
     logAudit(actorOf(req), "delivery_fare_set", "delivery", d.id, `${d.invoice} (${partner.name}): ${what}`);
     res.json(db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(d.id));
   })
@@ -642,7 +645,7 @@ deliveriesRouter.put(
       throw new ApiError(400, "Uber / PickMe-style orders have a fare — use Add fare for those.");
     }
     if (!d.charge_pending && !isOverseasCountry(d.address_country)) {
-      throw new ApiError(400, "Only a parcel going abroad has its delivery charge added by hand — a Sri Lankan courier's charge comes from its tariff.");
+      throw new ApiError(400, "Only a parcel going abroad has its delivery charge added by hand — a local courier's charge comes from its tariff.");
     }
     if (data.paid_by === "customer" && !(data.delivery_charge && data.delivery_charge > 0)) {
       throw new ApiError(400, "Enter the delivery charge.");
@@ -654,7 +657,7 @@ deliveriesRouter.put(
     if (d.fee_paid > fee) {
       throw new ApiError(
         409,
-        `The customer already paid Rs. ${d.fee_paid.toLocaleString()} for delivery, which is more than the Rs. ${fee.toLocaleString()} this would charge — enter at least that.`
+        `The customer already paid ${cur()}${d.fee_paid.toLocaleString()} for delivery, which is more than the ${cur()}${fee.toLocaleString()} this would charge — enter at least that.`
       );
     }
     // A credit order only ever collects the delivery charge on delivery; an ordinary one owes whatever was unpaid, adjusted by how the
@@ -675,12 +678,12 @@ deliveriesRouter.put(
       d.id,
       `${d.invoice} (${partner?.name ?? d.delivery_partner ?? "no partner"}${d.address_country ? `, to ${String(d.address_country).trim()}` : ""}): ${
         data.paid_by === "shop"
-          ? `free for the customer — we pay${fare ? ` (fare Rs. ${fare.toLocaleString()})` : ""}`
-          : `delivery charge Rs. ${fee.toLocaleString()}${noCod ? "" : " added to the customer's bill"}`
+          ? `free for the customer — we pay${fare ? ` (fare ${cur()}${fare.toLocaleString()})` : ""}`
+          : `delivery charge ${cur()}${fee.toLocaleString()}${noCod ? "" : " added to the customer's bill"}`
       }${
         noCod
-          ? `; customer has paid Rs. ${advance.toLocaleString()} toward it — ${
-              owed > 0 ? `Rs. ${owed.toLocaleString()} still owed` : owed < 0 ? `Rs. ${(-owed).toLocaleString()} left over` : "settled"
+          ? `; customer has paid ${cur()}${advance.toLocaleString()} toward it — ${
+              owed > 0 ? `${cur()}${owed.toLocaleString()} still owed` : owed < 0 ? `${cur()}${(-owed).toLocaleString()} left over` : "settled"
             }`
           : ""
       }`
@@ -715,8 +718,8 @@ deliveriesRouter.put(
     const waybill_number = nextWaybillNumber();
     db.prepare(
       `UPDATE deliveries
-       SET delivery_status = 'packed', waybill_number = ?, packed_at = datetime('now', '+330 minutes'),
-           address_confirmed = 1, address_confirmed_at = datetime('now', '+330 minutes'),
+       SET delivery_status = 'packed', waybill_number = ?, packed_at = shop_now(),
+           address_confirmed = 1, address_confirmed_at = shop_now(),
            courier_name = COALESCE(?, courier_name), tracking_number = COALESCE(?, tracking_number)
        WHERE id = ?`
     ).run(waybill_number, data.courier_name ?? null, data.tracking_number ?? null, req.params.id);
@@ -740,7 +743,7 @@ deliveriesRouter.put(
     // since paid goes out as paid — and that is the figure settlement works from from here on.
     const sale = db.prepare(`SELECT total, amount_paid FROM sales WHERE id = ?`).get(existing.sale_id) as { total: number; amount_paid: number };
     db.prepare(
-      `UPDATE deliveries SET delivery_status = 'dispatched', cod_amount = ?, dispatched_at = datetime('now', '+330 minutes') WHERE id = ?`
+      `UPDATE deliveries SET delivery_status = 'dispatched', cod_amount = ?, dispatched_at = shop_now() WHERE id = ?`
     ).run(liveCod(existing, sale), req.params.id);
     const updated = db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(req.params.id);
     res.json(updated);
@@ -761,7 +764,7 @@ deliveriesRouter.put(
       throw new ApiError(409, "This parcel went abroad and its delivery charge isn't added yet — add the charge first, then mark it delivered.");
     }
 
-    db.prepare(`UPDATE deliveries SET delivery_status = 'delivered', delivery_date = datetime('now', '+330 minutes') WHERE id = ?`).run(req.params.id);
+    db.prepare(`UPDATE deliveries SET delivery_status = 'delivered', delivery_date = shop_now() WHERE id = ?`).run(req.params.id);
     const updated = db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(req.params.id);
     res.json(updated);
   })
@@ -814,7 +817,7 @@ deliveriesRouter.put(
     approveIfNeeded(
       req,
       res,
-      takenBack > 0 ? [`it takes Rs. ${takenBack.toLocaleString()} back off an order a courier settlement had counted as paid`] : [],
+      takenBack > 0 ? [`it takes ${cur()}${takenBack.toLocaleString()} back off an order a courier settlement had counted as paid`] : [],
       "Putting this parcel back"
     );
 
@@ -833,7 +836,7 @@ deliveriesRouter.put(
       "sale",
       sale.id,
       `${sale.invoice}: put back to dispatched (it had been marked delivered)${
-        takenBack > 0 ? `; Rs. ${takenBack.toLocaleString()} taken back off the order, which a courier settlement had counted as paid` : ""
+        takenBack > 0 ? `; ${cur()}${takenBack.toLocaleString()} taken back off the order, which a courier settlement had counted as paid` : ""
       }`
     );
     res.json({ delivery: db.prepare(`SELECT * FROM deliveries WHERE id = ?`).get(existing.id), taken_back: takenBack });

@@ -5,6 +5,7 @@ import { api, ApiRequestError } from "../lib/api";
 import { StaffMember } from "../lib/types";
 import { PASSWORD_MIN } from "../components/ChangePassword";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown, DatePicker, MoneyInput } from "../components/ui";
+import { cur, sym } from "../lib/shop";
 
 const JOB_TITLES = ["Cashier", "Sales Assistant", "Store Manager", "Inventory Assistant", "Delivery Coordinator"];
 
@@ -96,7 +97,7 @@ export default function AddStaffPage() {
               <FormGroup><Label>NIC</Label><Input value={newNic} onChange={(e) => setNewNic(e.target.value)} /></FormGroup>
               <FormGroup><Label>Phone</Label><Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></FormGroup>
               <FormGroup><Label>Reports to</Label><Dropdown value={newReportsTo} onChange={setNewReportsTo} placeholder="— None —" options={staffList.map((s) => ({ value: String(s.id), label: s.name ?? s.username }))} /></FormGroup>
-              <FormGroup><Label>Salary (Rs.)</Label><MoneyInput value={newSalary} onChange={setNewSalary} /></FormGroup>
+              <FormGroup><Label>Salary ({sym()})</Label><MoneyInput value={newSalary} onChange={setNewSalary} /></FormGroup>
             </div>
             <FormGroup><Label>Address</Label><Input value={newAddress} onChange={(e) => setNewAddress(e.target.value)} /></FormGroup>
             <div className="grid grid-cols-3 gap-3">
@@ -121,7 +122,7 @@ export default function AddStaffPage() {
               <div className="flex items-center gap-2"><BriefcaseBusiness size={14} className="text-gray-400" /><span>{newJobTitle || "No job title selected"}</span></div>
               <div className="flex items-center gap-2"><Phone size={14} className="text-gray-400" /><span>{newPhone.trim() || "No phone added"}</span></div>
               <div className="flex items-center gap-2"><CalendarDays size={14} className="text-gray-400" /><span>{newJoinedDate || "No joining date"}</span></div>
-              <div className="flex items-center gap-2"><DollarSign size={14} className="text-gray-400" /><span>{newSalary ? `Rs. ${parseFloat(newSalary).toLocaleString()}` : "No salary added"}</span></div>
+              <div className="flex items-center gap-2"><DollarSign size={14} className="text-gray-400" /><span>{newSalary ? `${cur()}${parseFloat(newSalary).toLocaleString()}` : "No salary added"}</span></div>
               <div className="flex items-start gap-2"><Landmark size={14} className="text-gray-400 mt-0.5" /><span>{newBankName.trim() || "No bank details added"}</span></div>
             </div>
           </Card>

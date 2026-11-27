@@ -2,8 +2,9 @@ import { useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
 import AccountChooser, { PayoutAccountBody } from "./AccountChooser";
 import { Button, ErrorText, FormGroup, Input, Label, Modal, MoneyInput } from "./ui";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 
 // Pays some of a customer's store credit back out as money instead of leaving it to
 // be spent — for example the difference left after an exchange for something cheaper.
@@ -69,7 +70,7 @@ export default function StoreCreditRefundModal({
     >
       {error && <ErrorText>{error}</ErrorText>}
       <FormGroup>
-        <Label>Amount to refund (Rs.)</Label>
+        <Label>Amount to refund ({sym()})</Label>
         <MoneyInput value={amount} onChange={setAmount} />
         {value > customer.store_credit_balance + 0.009 && <p className="mt-1 text-xs text-red-500">That's more than their store credit.</p>}
       </FormGroup>

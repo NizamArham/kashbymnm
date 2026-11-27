@@ -36,6 +36,7 @@ import { useNavShortcuts, navShortcutHint } from "../lib/navShortcuts";
 import CashierModeControl from "./CashierModeControl";
 import FullscreenToggle from "./FullscreenToggle";
 import { useConfirm } from "./Feedback";
+import { PRODUCT } from "../lib/shop";
 
 interface MenuSubItem {
   id: string;
@@ -289,7 +290,7 @@ export default function AppShell() {
               <ShoppingBag size={24} className="text-white" />
               <h1 className="text-xl lg:text-2xl font-bold tracking-tight flex items-baseline gap-1">
                 Kash
-                <span className="text-xs italic font-light text-gray-400 hidden lg:inline">by M&amp;M</span>
+                <span className="text-xs italic font-light text-gray-400 hidden lg:inline">by {PRODUCT.by}</span>
               </h1>
             </div>
             <button onClick={() => setSidebarOpen(false)} aria-label="Close menu" className="lg:hidden text-gray-400 hover:text-white transition">

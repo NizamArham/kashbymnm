@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { AuthUser } from "../lib/types";
 import { clearViewMemory } from "../lib/viewMemory";
 import { clearExchangeDraft } from "../lib/exchangeDraft";
+import { loadShop } from "../lib/shop";
 
 // The logged-in person. `must_change_password` is true while they still have to choose their own password — the app then shows
 // nothing but that screen (the server allows nothing else either).
@@ -41,6 +42,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       live = false;
     };
   }, []);
+
+  // Once someone is properly signed in (not still choosing a first password), fetch the shop's currency, name, logo and clock settings.
+  useEffect(() => {
+    if (user && !user.must_change_password) loadShop();
+  }, [user?.id, user?.must_change_password]);
 
   async function login(username: string, password: string) {
     const result = await api.post<{ user: SessionUser }>("/auth/login", { username, password });

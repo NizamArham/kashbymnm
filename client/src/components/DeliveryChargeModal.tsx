@@ -4,8 +4,9 @@ import { Delivery } from "../lib/types";
 import { partnerLabel, partnerTakesNoCod, useDeliveryPartners } from "../lib/delivery";
 import { Button, ErrorText, FormGroup, Label, Modal, MoneyInput } from "./ui";
 import { useAdminApproval } from "./AdminApproval";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 // Enter the delivery charge of a parcel going abroad. Checkout doesn't price those — a Sri Lankan tariff means nothing overseas — so the
 // order was made with no delivery charge, and the courier's real fare is typed in here once it is known. Also the place to correct a fare
@@ -110,12 +111,12 @@ export default function DeliveryChargeModal({
       {noCod ? (
         <>
           <FormGroup>
-            <Label>{paidBy === "customer" ? "Exact fare (Rs.)" : "Exact fare we pay (Rs., optional)"}</Label>
+            <Label>{paidBy === "customer" ? `Exact fare (${sym()})` : `Exact fare we pay (${sym()}, optional)`}</Label>
             <MoneyInput value={charge} onChange={setCharge} placeholder="0" />
             <p className="mt-1.5 text-xs text-gray-500">{paidBy === "customer" ? "What the courier charged. The customer pays this." : "Your cost. The customer pays nothing."}</p>
           </FormGroup>
           <FormGroup>
-            <Label>Customer has paid you toward delivery so far (Rs.)</Label>
+            <Label>Customer has paid you toward delivery so far ({sym()})</Label>
             <MoneyInput value={advance} onChange={setAdvance} placeholder="0" />
           </FormGroup>
           {(fare > 0 || paid > 0) && (
@@ -130,7 +131,7 @@ export default function DeliveryChargeModal({
               </div>
               <div className="flex justify-between border-t border-gray-200 pt-1">
                 <span className="font-medium text-gray-900">{balance > 0 ? "Still to collect from them" : balance < 0 ? "Left over — give back" : "Settled"}</span>
-                <span className={`font-semibold tabular-nums ${balance > 0 ? "text-amber-700" : "text-gray-900"}`}>{balance === 0 ? "Rs. 0" : money(Math.abs(balance))}</span>
+                <span className={`font-semibold tabular-nums ${balance > 0 ? "text-amber-700" : "text-gray-900"}`}>{balance === 0 ? `${cur()}0` : money(Math.abs(balance))}</span>
               </div>
             </div>
           )}
@@ -138,7 +139,7 @@ export default function DeliveryChargeModal({
         </>
       ) : paidBy === "customer" ? (
         <FormGroup>
-          <Label>Delivery charge (Rs.)</Label>
+          <Label>Delivery charge ({sym()})</Label>
           <MoneyInput value={charge} onChange={setCharge} placeholder="0" />
           <p className="mt-1.5 text-xs text-gray-500">Added to what's collected on delivery.</p>
         </FormGroup>

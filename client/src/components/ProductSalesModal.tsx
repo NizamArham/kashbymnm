@@ -3,6 +3,7 @@ import { api, ApiRequestError } from "../lib/api";
 import { Badge, Button, ErrorText, Modal, RefLink, Table, Td, Th } from "./ui";
 import { PRODUCT_POPUP } from "./ProductViewTabs";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 interface SoldRow {
   sale_item_id: number;
@@ -101,7 +102,7 @@ export default function ProductSalesModal({ productId, productTitle, onClose, ta
   const subtitle = data
     ? data.rows.length === 0
       ? "Not sold yet"
-      : `${data.pieces} pc${data.pieces === 1 ? "" : "s"} sold · Rs. ${data.amount.toLocaleString()}`
+      : `${data.pieces} pc${data.pieces === 1 ? "" : "s"} sold · ${cur()}${data.amount.toLocaleString()}`
     : error
     ? undefined
     : "Loading…";
@@ -123,7 +124,7 @@ export default function ProductSalesModal({ productId, productTitle, onClose, ta
           <PriceStat label="Lowest price" stat={priceRange.low} />
           <div className="bg-gray-50 rounded-lg px-2.5 sm:px-3 py-2 min-w-0">
             <p className="text-xs text-gray-500">Average price</p>
-            <p className="text-sm sm:text-base font-semibold text-gray-900">Rs. {priceRange.average.toLocaleString()}</p>
+            <p className="text-sm sm:text-base font-semibold text-gray-900">{cur()}{priceRange.average.toLocaleString()}</p>
             <p className="text-xs text-gray-500">per piece</p>
           </div>
           <PriceStat label="Highest price" stat={priceRange.high} />
@@ -158,9 +159,9 @@ export default function ProductSalesModal({ productId, productTitle, onClose, ta
                   </Td>
                   <Td>{r.customer_name ?? "Walk-in"}</Td>
                   <Td>{r.quantity}</Td>
-                  <Td className="whitespace-nowrap text-gray-500">Rs. {r.unit_price.toLocaleString()}</Td>
+                  <Td className="whitespace-nowrap text-gray-500">{cur()}{r.unit_price.toLocaleString()}</Td>
                   <Td className="whitespace-nowrap">
-                    <span className={dead ? "line-through" : "font-medium text-gray-900"}>Rs. {r.line_total.toLocaleString()}</span>
+                    <span className={dead ? "line-through" : "font-medium text-gray-900"}>{cur()}{r.line_total.toLocaleString()}</span>
                     {r.is_voided ? <span className="ml-2"><Badge label="Voided" tone="neutral" /></span> : r.is_returned ? <span className="ml-2"><Badge label="Returned" tone="neutral" /></span> : null}
                   </Td>
                 </tr>
@@ -239,7 +240,7 @@ function PriceStat({
   return (
     <div className="bg-gray-50 rounded-lg px-2.5 sm:px-3 py-2 min-w-0">
       <p className="text-xs text-gray-500">{label}</p>
-      <p className="text-sm sm:text-base font-semibold text-gray-900">Rs. {stat.price.toLocaleString()}</p>
+      <p className="text-sm sm:text-base font-semibold text-gray-900">{cur()}{stat.price.toLocaleString()}</p>
       <p className="text-xs text-gray-500">
         {stat.pieces} pc{stat.pieces === 1 ? "" : "s"}
         <span className="hidden sm:inline"> · {stat.invoices > 1 ? "latest " : ""}</span>

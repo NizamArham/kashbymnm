@@ -9,8 +9,9 @@ import { useAdminApproval } from "./AdminApproval";
 import ArrivalChoice, { allGood, startGood } from "./ArrivalChoice";
 import { useAuth } from "../context/AuthContext";
 import { exchangeStage } from "../lib/returnFlow";
+import { cur } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 
 const STATUS: Record<SaleExchange["status"], { label: string; tone: "warning" | "success" | "danger" | "neutral" }> = {
   awaiting_pickup: { label: "Waiting for the old items", tone: "warning" },

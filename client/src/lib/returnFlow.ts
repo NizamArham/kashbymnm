@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import type { ApprovalState, ReturnPickup, ReturnRequest, ReturnSplitRow, SaleExchange } from "./types";
 import { api } from "./api";
 import { formatDate } from "./dates";
+import { cur } from "./shop";
 
 export const AUTO_APPROVED = "Auto-approved (recorded by admin)";
 
@@ -68,7 +69,7 @@ export function courierNote(p: Pick<ReturnPickup, "stage" | "refund_due" | "repo
     case "report_pending":
       return "Inspection report waiting for an admin";
     case "refund_due":
-      return `Refund Rs. ${Math.round(p.refund_due).toLocaleString()} to pay`;
+      return `Refund ${cur()}${Math.round(p.refund_due).toLocaleString()} to pay`;
     case "rejected":
       return "Not accepted — nothing refunded";
     default:

@@ -1,4 +1,6 @@
 // A money amount in words, the way a bank cheque or slip words it: "Three Hundred And Forty Five Only".
+// (The caller puts the money's name in front — "Rupees …", "Dollars …" — and the hundredth's name, "Cents", "Pence", comes from the shop's settings.)
+import { currencyMinor } from "./shop";
 
 const ONES = [
   "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
@@ -49,6 +51,6 @@ export function amountInWords(amount: number): string {
   const rupees = Math.floor(amount);
   const cents = Math.round((amount - rupees) * 100);
   let words = numberToWords(rupees);
-  if (cents > 0) words += ` And ${numberToWords(cents)} Cents`;
+  if (cents > 0) words += ` And ${numberToWords(cents)} ${currencyMinor()}`;
   return `${words} Only`;
 }

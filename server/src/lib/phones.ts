@@ -1,16 +1,17 @@
 import { db } from "../db/connection";
 import { ApiError } from "./errors";
+import { homeDialCode } from "./shopSettings";
 
 // Phone numbers are saved in one of two shapes (the client's lib/phone.ts
 // builds the same ones):
-//   Sri Lanka      — the 9 digits without the leading 0, e.g. 701290648
-//   anywhere else  — "+" and the full international number, e.g. +447911123456
+//   the shop's own country — the digits without the leading 0 or country code, e.g. 701290648 (Sri Lanka: always 9 digits)
+//   anywhere else          — "+" and the full international number, e.g. +447911123456
 // Anything that arrives in another shape (0701290648, +94 70 129 0648,
 // 0094…) is tidied into one of those; a number that can't be one of them is
 // refused rather than saved wrong.
 
 // Longest first, so "880" is tried before anything shorter could swallow it.
-const KNOWN_CODES = ["880", "960", "965", "966", "968", "971", "973", "974", "91", "92", "94", "44", "49", "60", "61", "64", "65", "81", "33", "39", "1"];
+const KNOWN_CODES = ["880", "960", "965", "966", "968", "971", "973", "974", "977", "353", "254", "234", "91", "92", "94", "44", "49", "60", "61", "64", "65", "81", "33", "39", "27", "1"];
 
 const SRI_LANKA_ERROR = (n: number) => `A Sri Lankan phone number is 9 digits without the leading 0 (like 701290648) — this one has ${n}.`;
 
@@ -21,17 +22,27 @@ export function normalizePhone(raw: string | null | undefined): string | undefin
 
   const international = text.startsWith("+") ? digits : text.startsWith("00") ? digits.slice(2) : null;
 
+  const home = homeDialCode();
+
   if (international === null) {
     let national = digits.replace(/^0+/, "");
-    if (national.length === 11 && national.startsWith("94")) national = national.slice(2);
-    if (national.length !== 9) throw new ApiError(400, SRI_LANKA_ERROR(national.length));
+    if (home === "94") {
+      if (national.length === 11 && national.startsWith("94")) national = national.slice(2);
+      if (national.length !== 9) throw new ApiError(400, SRI_LANKA_ERROR(national.length));
+    } else if (national.length < 6 || national.length > 13) {
+      throw new ApiError(400, `That phone number doesn't look right — a number here has 6 to 13 digits without the leading 0 (this one has ${national.length}).`);
+    }
     return national;
   }
 
-  const code = KNOWN_CODES.find((c) => international.startsWith(c));
-  if (code === "94") {
-    const national = international.slice(2).replace(/^0+/, "");
-    if (national.length !== 9) throw new ApiError(400, SRI_LANKA_ERROR(national.length));
+  const code = KNOWN_CODES.find((c) => international.startsWith(c)) ?? (international.startsWith(home) ? home : undefined);
+  if (code === home) {
+    // a number written with the shop's own country code is the plain home shape
+    const national = international.slice(code.length).replace(/^0+/, "");
+    if (code === "94" && national.length !== 9) throw new ApiError(400, SRI_LANKA_ERROR(national.length));
+    if (code !== "94" && (national.length < 6 || national.length > 13)) {
+      throw new ApiError(400, "That phone number doesn't look right — check the digits.");
+    }
     return national;
   }
   const national = code ? international.slice(code.length).replace(/^0+/, "") : international;

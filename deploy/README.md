@@ -42,6 +42,25 @@ KASH_HOME=/some/scratch/folder/home KASH_LABEL=com.kash.scratchtest ./install.sh
 - **Before starting a scratch copy, edit its `kash.env`: `BACKUP_DIR=off`.** On a Mac with iCloud Drive the installer points backups at *iCloud Drive/Kash Backups*, which is also where the live copy writes (same file names), and a test copy would use up the day's file.
 - Compare a fresh install's database with a real one: a fresh install gets its tables from `server/src/db/schema.sql` plus each module's own start-up migration. Anything created only by a one-off migrate script or only when a screen is first opened is missing on a new install (that is how the three courier tables were found).
 
+## Making it fit a shop
+
+Nothing about one shop is built into the program any more. Where each thing lives:
+
+| | Where it's set | |
+|---|---|---|
+| Shop name, address, phone, bank details | Settings → Business Info (`business_info`) | printed on every receipt; nothing is filled in on a shop's behalf |
+| Country, currency (sign, code, name), phone code, waybill code | Settings → Country and currency (`app_settings` key `region`; `lib/shopSettings.ts`) | `cur()`/`sym()`/`code()` in the client (`lib/shop.ts`) and server |
+| Logo | Settings → Logo (`app_settings` key `logo`) | no logo → the shop's name is printed in its place |
+| Time zone | `TIMEZONE` in `kash.env` (`lib/shopTime.ts`; SQL uses `shop_now()` / `shop_today()`) | unset = Asia/Colombo, how it always ran |
+| Year the shop opened | set once by `cli setup` | customer codes count the shop's age from it |
+| Couriers | Shipments → Delivery partners; Sri Lanka's are a **country pack** (`lib/countryPacks.ts`) that `cli setup` installs only for a Sri Lankan shop | add another country's pack there |
+
+`cli setup` (run by the installer) asks the shop's name and country and sets all of the above. `server/scripts/migrate-shop-settings.cjs` was a one-off that moved the original shop's logo and website out of the code into its settings; it is not part of a release.
+
+A database created before this existed reads as the original Sri Lanka values (Rs., LKR, +94, Asia/Colombo, prefix MNM, opened 2024), so nothing changed for it. Its tables keep the old `+330 minutes` defaults, which are identical in that zone; a **new** database gets `shop_now()` defaults, so it can only be written by this program (which registers the function) — not by a bare `sqlite3` session.
+
+**Known limits:** amounts are not formatted to a fixed two decimals (fine for rupees; a shop priced in dollars and cents will see 12.5 rather than 12.50 — that formatting still needs adding); the thousands separator follows the browser's language; the post-office city list is Sri Lanka's only (other countries type the city); the cheque layout is a Sri Lankan one; and the Sri Lankan courier integrations (Fardar, CityPak) are Sri Lanka-only by nature.
+
 ## What is Mac-specific, and the plan for Windows
 
 Mac-specific: `deploy/mac/*` — the installer, launchd service, `kash` command, `caffeinate`, iCloud default for backups.

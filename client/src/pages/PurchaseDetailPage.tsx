@@ -5,6 +5,7 @@ import { PageLoader } from "../components/Loader";
 import { api, ApiRequestError } from "../lib/api";
 import { Card, PageHeader, Table, Th, Td, Badge, ErrorText, RefLink, Button } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 interface CashLine {
   id: number;
@@ -36,7 +37,7 @@ interface PurchaseDetail {
   extra_costs: CashLine[];
 }
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 const PAYMENT_WORD = { paid: "Paid", partial: "Part paid", unpaid: "Unpaid" } as const;
 const how = (m: string | null) => (m ? m.replace(/_/g, " ") : null);
 

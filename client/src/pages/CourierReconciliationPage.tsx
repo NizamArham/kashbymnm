@@ -10,8 +10,9 @@ import CourierSettlementModal from "../components/CourierSettlementModal";
 import { Button, Card, EmptyState, ErrorText, HelpHint, PageHeader, RefLink, Table, TabToggle, Td, Th } from "../components/ui";
 import { useConfirm } from "../components/Feedback";
 import { addDaysIso, formatDate, todayIso } from "../lib/dates";
+import { cur } from "../lib/shop";
 
-const money = (value: number) => `Rs. ${value.toLocaleString()}`;
+const money = (value: number) => `${cur()}${value.toLocaleString()}`;
 const signed = (value: number) => `${value > 0 ? "+" : "−"} ${money(Math.abs(value))}`;
 
 // A charge only counts once the courier has the parcel back or delivered.

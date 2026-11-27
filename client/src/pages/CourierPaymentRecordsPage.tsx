@@ -8,8 +8,9 @@ import { useSortableData } from "../lib/useSortableData";
 import { Badge, Card, DateRangePicker, Dropdown, EmptyState, ErrorText, HelpHint, PageHeader, SortHeader, TabToggle, Table, Td, Th } from "../components/ui";
 import { useConfirm } from "../components/Feedback";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
-const money = (value: number) => `Rs. ${value.toLocaleString()}`;
+const money = (value: number) => `${cur()}${value.toLocaleString()}`;
 const signed = (value: number) => `${value > 0 ? "+" : "−"} ${money(Math.abs(value))}`;
 
 function todayIso(): string {

@@ -7,6 +7,7 @@ import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDat
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, EmptyState, Dropdown, DateRangePicker, HelpHint, RefLink, Modal, MoneyInput } from "../components/ui";
 import { useToast } from "../components/Feedback";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur, sym, shopName } from "../lib/shop";
 
 // Row geometry used to work out how many entries fit on screen: a one-line row
 // (date and transaction code side by side), and the header row above them.
@@ -237,7 +238,7 @@ export default function CashBookPage() {
       const truncated = result.total > result.rows.length;
 
       downloadTabularReport({
-        headerLabel: "M&M Clothing — Cash Book Report",
+        headerLabel: `${shopName()} — Cash Book Report`,
         headerFields: [
           { label: "Report", value: "Cash Book" },
           { label: "Period", value: rangeLabel },
@@ -258,8 +259,8 @@ export default function CashBookPage() {
             entry.entry_date.slice(0, 16).replace("T", " "),
             typeLabel(entry.type),
             methodLabel(entry.payment_method),
-            `${entry.type === "income" ? "+" : "-"} Rs. ${entry.amount.toLocaleString()}`,
-            `Rs. ${entry.running_balance.toLocaleString()}`,
+            `${entry.type === "income" ? "+" : "-"} ${cur()}${entry.amount.toLocaleString()}`,
+            `${cur()}${entry.running_balance.toLocaleString()}`,
           ],
           styles: [undefined, undefined, undefined, undefined, { color: entry.type === "income" ? ([21, 128, 61] as [number, number, number]) : ([220, 38, 38] as [number, number, number]) }, undefined],
         })),
@@ -268,7 +269,7 @@ export default function CashBookPage() {
           : undefined,
         totalSummary: {
           label: "Closing balance for this range",
-          amount: `Rs. ${(result.rows[0]?.running_balance ?? 0).toLocaleString()}`,
+          amount: `${cur()}${(result.rows[0]?.running_balance ?? 0).toLocaleString()}`,
         },
         filename: buildReportFilename("Cash Book", `${dateStart || "all"}-to-${dateEnd || "now"}`),
       });
@@ -417,7 +418,7 @@ export default function CashBookPage() {
             <p className="text-xs text-gray-500">Current balance</p>
           </div>
           <p className="text-lg font-semibold text-gray-900 tabular-nums">
-            Rs. {currentBalance.toLocaleString()}
+            {cur()}{currentBalance.toLocaleString()}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-2xl px-4 py-2.5">
@@ -426,7 +427,7 @@ export default function CashBookPage() {
             <p className="text-xs text-gray-500">Cash in hand</p>
           </div>
           <p className="text-lg font-semibold text-gray-900 tabular-nums">
-            Rs. {cashTotal.toLocaleString()}
+            {cur()}{cashTotal.toLocaleString()}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-2xl px-4 py-2.5">
@@ -435,7 +436,7 @@ export default function CashBookPage() {
             <p className="text-xs text-gray-500">Bank [HNB]</p>
           </div>
           <p className="text-lg font-semibold text-gray-900 tabular-nums">
-            Rs. {bankTotal.toLocaleString()}
+            {cur()}{bankTotal.toLocaleString()}
           </p>
         </div>
         {unspecifiedTotal !== 0 && (
@@ -445,7 +446,7 @@ export default function CashBookPage() {
               <p className="text-xs text-gray-500">Unspecified</p>
             </div>
             <p className="text-lg font-semibold text-gray-900 tabular-nums">
-              Rs. {unspecifiedTotal.toLocaleString()}
+              {cur()}{unspecifiedTotal.toLocaleString()}
             </p>
           </div>
         )}
@@ -603,7 +604,7 @@ export default function CashBookPage() {
                               <InPlace
                                 original={
                                   <span className="font-medium">
-                                    {entry.type === "income" ? "+" : "−"} Rs. {entry.amount.toLocaleString()}
+                                    {entry.type === "income" ? "+" : "−"} {cur()}{entry.amount.toLocaleString()}
                                   </span>
                                 }
                               >
@@ -617,7 +618,7 @@ export default function CashBookPage() {
                               </InPlace>
                             </td>
                             <td className="px-3 py-2 text-right text-gray-500 tabular-nums whitespace-nowrap">
-                              Rs. {entry.running_balance.toLocaleString()}
+                              {cur()}{entry.running_balance.toLocaleString()}
                             </td>
                             <td className="px-2 py-2">
                               {/* Two matching 28px buttons, the same height and corner
@@ -682,11 +683,11 @@ export default function CashBookPage() {
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                               <span className={entry.type === "income" ? "text-green-700 font-medium" : "text-red-600 font-medium"}>
-                                {entry.type === "income" ? "+" : "−"} Rs. {entry.amount.toLocaleString()}
+                                {entry.type === "income" ? "+" : "−"} {cur()}{entry.amount.toLocaleString()}
                               </span>
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums text-gray-500 whitespace-nowrap">
-                              Rs. {entry.running_balance.toLocaleString()}
+                              {cur()}{entry.running_balance.toLocaleString()}
                             </td>
                             <td className="px-2 py-2 text-center">
                               {editable && (
@@ -806,7 +807,7 @@ export default function CashBookPage() {
           </FormGroup>
 
           <FormGroup>
-            <Label>Amount (Rs.)</Label>
+            <Label>Amount ({sym()})</Label>
             <MoneyInput
               bare
               value={amount}
@@ -877,7 +878,7 @@ export default function CashBookPage() {
           </div>
         </FormGroup>
         <FormGroup>
-          <Label>Amount (Rs.)</Label>
+          <Label>Amount ({sym()})</Label>
           <MoneyInput value={transferAmount} onChange={setTransferAmount} />
         </FormGroup>
         <FormGroup>

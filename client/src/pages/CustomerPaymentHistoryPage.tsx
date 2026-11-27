@@ -11,6 +11,7 @@ import { downloadBalanceSlip } from "../lib/balanceSlip";
 import { shopBankDetails } from "../lib/receipts";
 import { PageHeader, Card, Table, Th, Td, EmptyState, ErrorText, DateRangePicker, Button, RefLink, Badge, BadgeTone } from "../components/ui";
 import { formatDate, formatTime } from "../lib/dates";
+import { cur, sym, shopName } from "../lib/shop";
 
 interface LedgerEntry {
   date: string;
@@ -41,7 +42,7 @@ interface LedgerEntry {
   amount_label?: string;
 }
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 // Table cells drop the repeated "Rs." — the table says all amounts are in Rs.
 const num = (n: number) => n.toLocaleString();
 
@@ -287,7 +288,7 @@ export default function CustomerPaymentHistoryPage({ customerId }: { customerId?
           : [],
     };
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Customer Statement",
+      headerLabel: `${shopName()} — Customer Statement`,
       headerFields: [
         { label: "Report", value: "Customer Statement" },
         { label: "Customer", value: `${customer.name} (${customer.customer_code})${customer.phone ? ` · ${customer.phone}` : ""}` },
@@ -299,8 +300,8 @@ export default function CustomerPaymentHistoryPage({ customerId }: { customerId?
         { label: "Date", width: 62 },
         { label: "Description", width: 200, wrap: true },
         { label: "Type", width: 60 },
-        { label: "Amount (Rs.)", width: 90, align: "right" },
-        { label: "Balance (Rs.)", width: 103, align: "right" },
+        { label: `Amount (${sym()})`, width: 90, align: "right" },
+        { label: `Balance (${sym()})`, width: 103, align: "right" },
       ],
       rows,
       accountSummary,
@@ -498,7 +499,7 @@ export default function CustomerPaymentHistoryPage({ customerId }: { customerId?
         />
       ) : (
         <Card className="p-0 overflow-clip">
-          <p className="text-xs text-gray-500 text-right px-4 pt-3">All amounts in Rs.</p>
+          <p className="text-xs text-gray-500 text-right px-4 pt-3">All amounts in {sym()}</p>
           <Table>
             <thead>
               <tr>

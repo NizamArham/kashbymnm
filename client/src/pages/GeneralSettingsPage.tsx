@@ -7,6 +7,7 @@ import { formatDateTime } from "../lib/dates";
 import { NAV_SHORTCUTS } from "../lib/navShortcuts";
 import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, TabToggle } from "../components/ui";
 import ReturnSplitSettings from "../components/ReturnSplitSettings";
+import ShopLookSettings from "../components/ShopLookSettings";
 
 type SettingsTab = "business" | "returns" | "reference" | "backup";
 
@@ -372,6 +373,7 @@ export default function GeneralSettingsPage() {
           </div>
         </Card>
       )}
+      {!loading && !isEditing && <ShopLookSettings />}
         </>
       ) : tab === "returns" ? (
         <ReturnSplitSettings />

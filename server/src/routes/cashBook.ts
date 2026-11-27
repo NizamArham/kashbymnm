@@ -6,6 +6,7 @@ import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { transactionContext } from "../lib/transactionDetail";
+import { cur } from "../lib/shopSettings";
 
 export const cashBookRouter = Router();
 
@@ -155,7 +156,7 @@ cashBookRouter.post(
     const result = db
       .prepare(
         `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes, entry_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', '+330 minutes')))`
+         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, shop_now()))`
       )
       .run(
         nextTransactionCode(),
@@ -237,7 +238,7 @@ cashBookRouter.delete(
       "cash_book_delete",
       "cash_book",
       Number(req.params.id),
-      `Deleted cash book entry ${existing.transaction_code ?? `#${existing.id}`} (Rs. ${existing.amount.toLocaleString()}, ${existing.type})`
+      `Deleted cash book entry ${existing.transaction_code ?? `#${existing.id}`} (${cur()}${existing.amount.toLocaleString()}, ${existing.type})`
     );
 
     res.status(204).send();

@@ -46,7 +46,7 @@ db.exec(`
     item_condition TEXT CHECK (item_condition IN ('clean', 'damaged')),
     return_id INTEGER REFERENCES returns(id),
     note TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes')),
+    created_at TEXT NOT NULL DEFAULT (shop_now()),
     closed_at TEXT
   );
   CREATE TABLE IF NOT EXISTS online_exchange_items (
@@ -178,7 +178,7 @@ export function recentExchangesBySale(): Map<number, any> {
   const rows = db
     .prepare(
       `SELECT * FROM online_exchanges
-       WHERE status = 'awaiting_pickup' OR closed_at > datetime('now', '+330 minutes', '-30 days')`
+       WHERE status = 'awaiting_pickup' OR closed_at > datetime(shop_now(), '-30 days')`
     )
     .all() as any[];
   return new Map(rows.map((r) => [r.new_sale_id, withItems(r)]));
@@ -272,7 +272,7 @@ export function cancelExchangeForSale(saleId: number, note: string): boolean {
   if (!open) return false;
   db.prepare(`UPDATE online_exchange_items SET status = 'cancelled' WHERE exchange_id = ? AND status = 'awaiting'`).run(open.id);
   db.prepare(
-    `UPDATE online_exchanges SET status = 'cancelled', closed_at = datetime('now', '+330 minutes'), note = COALESCE(note, ?) WHERE id = ?`
+    `UPDATE online_exchanges SET status = 'cancelled', closed_at = shop_now(), note = COALESCE(note, ?) WHERE id = ?`
   ).run(note, open.id);
   return true;
 }

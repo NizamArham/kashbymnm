@@ -3,6 +3,7 @@ import { Sale, SalePaymentEntry } from "../lib/types";
 import { courierTrackingUrl, useDeliveryPartners } from "../lib/delivery";
 import { whenLabel } from "../lib/whenLabel";
 import { Card } from "./ui";
+import { cur } from "../lib/shop";
 
 // Where an order stands, in one place: its delivery stages and whether it's paid, who has it and what is still to be collected,
 // and the payments recorded against it. (The delivery pipeline and the payment live on different screens, so without this
@@ -16,7 +17,7 @@ interface Step {
   state: StepState;
 }
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const METHOD: Record<string, string> = { cash: "Cash", bank_transfer: "Bank transfer", card: "Card", credit: "On credit" };
 
 // "2026-10-18T18:43:00" / "2026-10-18 18:43:07" -> comparable text

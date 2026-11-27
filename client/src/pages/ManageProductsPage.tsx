@@ -43,6 +43,7 @@ import { useProductViews } from "../components/ProductViews";
 import ProductsViewToggle from "../components/ProductsViewToggle";
 import { useConfirm } from "../components/Feedback";
 import { FilterBreadcrumb } from "../components/FilterBreadcrumb";
+import { cur, sym } from "../lib/shop";
 
 const LOW_STOCK_THRESHOLD = 5;
 // The list is split into three tabs by how much is left: plenty, running low (fewer than the threshold), or none. A product is in exactly one.
@@ -1113,7 +1114,7 @@ export default function ManageProductsPage() {
                                                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
                                                             {row.batches.map((b, i) => (
                                                               <span key={i}>
-                                                                {b.count} pcs @ Rs. {b.cost?.toLocaleString() ?? "—"}
+                                                                {b.count} pcs @ {cur()}{b.cost?.toLocaleString() ?? "—"}
                                                                 {b.supplierName ? ` from ${b.supplierName}` : ""}
                                                               </span>
                                                             ))}
@@ -1278,7 +1279,7 @@ export default function ManageProductsPage() {
                                             placeholder="— Not linked to a pending purchase —"
                                             options={openLines.map(({ purchase, line }) => ({
                                               value: String(line.id),
-                                              label: `${purchase.purchase_code} — ${line.description} (${line.quantity} pcs @ Rs. ${line.unit_cost.toLocaleString()})`,
+                                              label: `${purchase.purchase_code} — ${line.description} (${line.quantity} pcs @ ${cur()}${line.unit_cost.toLocaleString()})`,
                                             }))}
                                           />
                                         </div>
@@ -1300,14 +1301,14 @@ export default function ManageProductsPage() {
                                       </FormGroup>
                                       <FormGroup>
                                         <Label>
-                                          Cost for this batch (Rs.)
+                                          Cost for this batch ({sym()})
                                           <HelpHint text="Older stock keeps its own cost — this only applies to the new units you're adding now." />
                                         </Label>
                                         <MoneyInput value={restockCost} onChange={setRestockCost} />
                                       </FormGroup>
                                       <FormGroup>
                                         <Label>
-                                          Selling price for this batch (Rs.)
+                                          Selling price for this batch ({sym()})
                                           <HelpHint text="Older stock keeps its own price — this same price applies to every variant row above." />
                                         </Label>
                                         <MoneyInput value={restockSellingPrice} onChange={setRestockSellingPrice} />
@@ -1393,11 +1394,11 @@ export default function ManageProductsPage() {
                                             />
                                           </FormGroup>
                                           <FormGroup>
-                                            <Label>Cost price (Rs.)</Label>
+                                            <Label>Cost price ({sym()})</Label>
                                             <MoneyInput value={editForm.cost_price} onChange={(v) => setEditForm((f) => ({ ...f, cost_price: v }))} />
                                           </FormGroup>
                                           <FormGroup>
-                                            <Label>Selling price (Rs.)</Label>
+                                            <Label>Selling price ({sym()})</Label>
                                             <MoneyInput value={editForm.selling_price} onChange={(v) => setEditForm((f) => ({ ...f, selling_price: v }))} />
                                           </FormGroup>
                                         </div>
@@ -1416,7 +1417,7 @@ export default function ManageProductsPage() {
                                                   onChange={(e) => setApplyToStock(e.target.checked)}
                                                   className="rounded"
                                                 />
-                                                Also set Rs. {newPrice.toLocaleString()} on the {stale} unit{stale === 1 ? "" : "s"} in stock
+                                                Also set {cur()}{newPrice.toLocaleString()} on the {stale} unit{stale === 1 ? "" : "s"} in stock
                                               </label>
                                               <HelpHint text="Each piece in stock keeps the price it was stocked at, so changing the product's price alone doesn't touch it. Tick this to change the pieces still available too — pieces already sold are never changed. Untick to keep older batches at their own price." />
                                             </div>
@@ -1464,11 +1465,11 @@ export default function ManageProductsPage() {
                                         </div>
                                         <div>
                                           <p className="text-xs text-gray-500">Cost price</p>
-                                          <p className="text-gray-900">Rs. {p.cost_price?.toLocaleString() ?? "—"}</p>
+                                          <p className="text-gray-900">{cur()}{p.cost_price?.toLocaleString() ?? "—"}</p>
                                         </div>
                                         <div>
                                           <p className="text-xs text-gray-500">Selling price</p>
-                                          <p className="text-gray-900">Rs. {p.selling_price.toLocaleString()}</p>
+                                          <p className="text-gray-900">{cur()}{p.selling_price.toLocaleString()}</p>
                                         </div>
                                         <div>
                                           <p className="text-xs text-gray-500">Returns</p>
@@ -1701,7 +1702,7 @@ export default function ManageProductsPage() {
                             {p.qty}
                           </span>
                         </Td>
-                        <Td className="text-right tabular-nums">Rs. {p.selling_price.toLocaleString()}</Td>
+                        <Td className="text-right tabular-nums">{cur()}{p.selling_price.toLocaleString()}</Td>
                         <Td className="text-right">
                           <ActionMenu items={views.menuItems({ id: p.id, title: p.product_title }, { restock: () => manageProduct(p, "restock"), edit: () => manageProduct(p, "details") })} />
                         </Td>
@@ -1748,7 +1749,7 @@ export default function ManageProductsPage() {
                           </span>
                         }
                       />
-                      <RowCardStat label="Price" value={`Rs. ${p.selling_price.toLocaleString()}`} />
+                      <RowCardStat label="Price" value={`${cur()}${p.selling_price.toLocaleString()}`} />
                     </RowCardStats>
                     {isExpanded && (
                       <div className="mt-3 border-t border-gray-100 pt-3" onClick={(e) => e.stopPropagation()}>

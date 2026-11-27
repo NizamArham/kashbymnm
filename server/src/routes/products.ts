@@ -4,6 +4,7 @@ import { db } from "../db/connection";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
+import { cur } from "../lib/shopSettings";
 
 export const productsRouter = Router();
 
@@ -548,7 +549,7 @@ productsRouter.put(
         "product_price_change",
         "product",
         existing.id,
-        `${merged.product_title}: selling price Rs. ${existing.selling_price.toLocaleString()} → Rs. ${data.selling_price.toLocaleString()}${
+        `${merged.product_title}: selling price ${cur()}${existing.selling_price.toLocaleString()} → ${cur()}${data.selling_price.toLocaleString()}${
           apply_to_stock ? `, also set on ${unitsUpdated} unit${unitsUpdated === 1 ? "" : "s"} in stock` : " (units in stock keep their own prices)"
         }`
       );

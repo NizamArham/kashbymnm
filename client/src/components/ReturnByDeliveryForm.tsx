@@ -5,8 +5,9 @@ import { AUTO_APPROVED, onlyCancelsDebt, useReturnSplits } from "../lib/returnFl
 import { useAuth } from "../context/AuthContext";
 import { NoReturnsWarning } from "./ReturnRequestPanel";
 import { Button, ErrorText, FormGroup, Label, ReasonPicker, SuccessText } from "./ui";
+import { cur } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const variant = (size?: string | null, color?: string | null) => [size, color].filter(Boolean).join(" / ");
 const REASONS = ["Wrong size", "Wrong color", "Changed mind", "Defective / damaged", "Not as described"];
 

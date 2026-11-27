@@ -1,7 +1,10 @@
-// Addresses are Sri Lankan unless they say otherwise: an address with no country (every one saved before the Country field existed)
-// is a Sri Lankan one, and "Sri Lanka" typed in counts the same. Anything else is an international address.
+import { shop } from "./shop";
 
-export const HOME_COUNTRY = "Sri Lanka";
+// Addresses are in the shop's own country unless they say otherwise: an address with no country (every one saved before the Country
+// field existed) is a home one, and the home country's name typed in counts the same. Anything else is an international address.
+
+// The shop's own country (Settings → Country and currency).
+export const homeCountry = (): string => shop().country;
 
 // Where customers are most likely to be ordering from; "Other country" in the picker lets any other name be typed.
 export const COUNTRY_NAMES = [
@@ -29,9 +32,17 @@ export const COUNTRY_NAMES = [
   "Japan",
 ];
 
+// The shop's own country first, then the usual list (the shop's own is added if it isn't in it).
+export function countryNames(): string[] {
+  const home = homeCountry();
+  return [home, ...COUNTRY_NAMES.filter((n) => n.toLowerCase() !== home.toLowerCase())];
+}
+
+const squash = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
 export function isInternational(country?: string | null): boolean {
   const name = (country ?? "").trim();
-  return !!name && !/^sri\s*lanka$/i.test(name);
+  return !!name && squash(name) !== squash(homeCountry());
 }
 
 // One line for an address — the country is added only when it's an overseas one.

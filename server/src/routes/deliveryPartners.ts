@@ -5,6 +5,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { getPartner } from "../lib/deliveryPartners";
+import { waybillPrefix } from "../lib/shopSettings";
 
 export const deliveryPartnersRouter = Router();
 
@@ -64,7 +65,7 @@ deliveryPartnersRouter.post(
       data.code,
       data.name,
       data.kind,
-      data.waybill_code || `MNM X ${data.code}`,
+      data.waybill_code || `${waybillPrefix()} X ${data.code}`,
       data.tracking_url_template || null,
       data.base_fee,
       data.extra_kg_fee,
@@ -96,7 +97,7 @@ deliveryPartnersRouter.put(
     ).run(
       data.name,
       data.kind,
-      data.waybill_code || `MNM X ${existing.code}`,
+      data.waybill_code || `${waybillPrefix()} X ${existing.code}`,
       data.tracking_url_template || null,
       data.base_fee,
       data.extra_kg_fee,

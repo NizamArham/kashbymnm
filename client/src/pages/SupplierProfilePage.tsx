@@ -11,6 +11,7 @@ import { useConfirm } from "../components/Feedback";
 import { formatDate } from "../lib/dates";
 import SupplierPurchaseHistory from "./SupplierPurchaseHistory";
 import SupplierPaymentHistoryPage from "./SupplierPaymentHistoryPage";
+import { cur } from "../lib/shop";
 
 type ProfileTab = "purchases" | "payments" | "details";
 const TABS: { key: ProfileTab; label: string }[] = [
@@ -19,7 +20,7 @@ const TABS: { key: ProfileTab; label: string }[] = [
   { key: "details", label: "Details" },
 ];
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 const BLANK_ACCOUNT = { bank_name: "", account_name: "", account_number: "", branch: "" };
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
 import { Button, Dropdown, ErrorText, FormGroup, Input, Label, Modal, MoneyInput } from "./ui";
+import { sym } from "../lib/shop";
 
 // What the till needs to record a piece that is not in stock.
 export interface NotInStockDraft {
@@ -316,11 +317,11 @@ export default function NotInStockModal({
             <Input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} disabled={locked} />
           </FormGroup>
           <FormGroup>
-            <Label>Cost price (Rs.)</Label>
+            <Label>Cost price ({sym()})</Label>
             <MoneyInput value={cost} onChange={setCost} />
           </FormGroup>
           <FormGroup>
-            <Label>{mode === "sell" ? "Selling price (Rs.)" : "Selling price (optional)"}</Label>
+            <Label>{mode === "sell" ? `Selling price (${sym()})` : "Selling price (optional)"}</Label>
             <MoneyInput value={price} onChange={setPrice} />
           </FormGroup>
         </div>

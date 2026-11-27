@@ -28,6 +28,7 @@ import { useAdminApproval } from "../components/AdminApproval";
 import { useConfirm } from "../components/Feedback";
 import { formatDate, formatDateTime } from "../lib/dates";
 import { billedTotal, hasReturnAdjustment } from "../lib/billedTotal";
+import { cur } from "../lib/shop";
 
 export default function SaleDetailPage() {
   const { confirm: confirmDialog } = useConfirm();
@@ -270,8 +271,8 @@ export default function SaleDetailPage() {
           {item.size ?? "—"} / {item.color ?? "—"}
         </Td>
         <Td align="right" className={item.is_returned ? "line-through" : ""}>{item.quantity}</Td>
-        <Td align="right" className={item.is_returned ? "line-through" : ""}>Rs. {item.unit_price.toLocaleString()}</Td>
-        <Td align="right" className={item.is_returned ? "line-through" : ""}>Rs. {item.line_total.toLocaleString()}</Td>
+        <Td align="right" className={item.is_returned ? "line-through" : ""}>{cur()}{item.unit_price.toLocaleString()}</Td>
+        <Td align="right" className={item.is_returned ? "line-through" : ""}>{cur()}{item.line_total.toLocaleString()}</Td>
       </tr>
     );
   }
@@ -442,7 +443,7 @@ export default function SaleDetailPage() {
                       {[i.size, i.color].filter(Boolean).length > 0 && <span className="text-gray-500"> · {[i.size, i.color].filter(Boolean).join(" / ")}</span>}
                     </span>
                     <span className="text-xs text-gray-500">
-                      {i.old_invoice} · worth Rs. {Math.round(i.unit_price).toLocaleString()}
+                      {i.old_invoice} · worth {cur()}{Math.round(i.unit_price).toLocaleString()}
                     </span>
                     {i.allow_returns === 0 && <span className="text-xs font-medium text-amber-600">Final Sale</span>}
                   </li>
@@ -451,21 +452,21 @@ export default function SaleDetailPage() {
               <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 border-t border-gray-100 pt-3 text-sm md:grid-cols-4">
                 <div>
                   <p className="text-xs text-gray-500">Old items come off</p>
-                  <p className="font-medium text-gray-900">− Rs. {Math.round(sale.exchange_quote.applied_amount).toLocaleString()}</p>
+                  <p className="font-medium text-gray-900">− {cur()}{Math.round(sale.exchange_quote.applied_amount).toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Delivery ({sale.exchange_quote.partner_name})</p>
-                  <p className="font-medium text-gray-900">{sale.exchange_quote.is_free_delivery ? "Free" : `+ Rs. ${Math.round(sale.exchange_quote.delivery_fee).toLocaleString()}`}</p>
+                  <p className="font-medium text-gray-900">{sale.exchange_quote.is_free_delivery ? "Free" : `+ ${cur()}${Math.round(sale.exchange_quote.delivery_fee).toLocaleString()}`}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Customer's return share</p>
                   <p className="font-medium text-gray-900">
-                    {sale.exchange_quote.pickup_collected > 0 ? `+ Rs. ${Math.round(sale.exchange_quote.pickup_collected).toLocaleString()}` : "—"}
+                    {sale.exchange_quote.pickup_collected > 0 ? `+ ${cur()}${Math.round(sale.exchange_quote.pickup_collected).toLocaleString()}` : "—"}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500">Customer pays</p>
-                  <p className="font-semibold text-gray-900">Rs. {Math.round(sale.exchange_quote.amount_to_pay).toLocaleString()}</p>
+                  <p className="font-semibold text-gray-900">{cur()}{Math.round(sale.exchange_quote.amount_to_pay).toLocaleString()}</p>
                 </div>
               </div>
               {sale.approval_status === "pending" && (
@@ -517,7 +518,7 @@ export default function SaleDetailPage() {
                     <li key={i.id}>
                       <span className="text-gray-900">{i.title ?? "Item"}</span>
                       <span className="text-gray-500">{[i.size, i.color].filter(Boolean).length ? ` · ${[i.size, i.color].filter(Boolean).join(" / ")}` : ""}</span>
-                      <span className="text-xs text-gray-500"> · Rs. {Math.round(i.amount).toLocaleString()}</span>
+                      <span className="text-xs text-gray-500"> · {cur()}{Math.round(i.amount).toLocaleString()}</span>
                       {i.status === "received" && <span className="text-xs text-emerald-700"> · taken back{i.item_condition === "damaged" ? " (damaged stock)" : ""}</span>}
                       {i.status === "not_returned" && <span className="text-xs text-red-600"> · not taken back{i.verdict === "not_received" ? " — missing from the parcel" : i.verdict === "not_per_policy" ? " — not per policy" : ""}</span>}
                     </li>
@@ -528,7 +529,7 @@ export default function SaleDetailPage() {
                   <p className="mt-0.5 text-xs text-gray-500">
                     Came with {p.partner_name}
                     {p.tracking_number ? ` · tracking ${p.tracking_number}` : ""}
-                    {p.pickup_charge > 0 ? ` · we paid Rs. ${Math.round(p.pickup_charge).toLocaleString()} for the parcel` : ""}
+                    {p.pickup_charge > 0 ? ` · we paid ${cur()}${Math.round(p.pickup_charge).toLocaleString()} for the parcel` : ""}
                   </p>
                 )}
                 {p.approval_status === "declined" && (
@@ -553,7 +554,7 @@ export default function SaleDetailPage() {
                 {p.stage === "completed" && p.refunded_at && (
                   <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
                     <span>
-                      Refund of Rs. {Math.round(p.refund_due).toLocaleString()} paid by {p.refund_method === "bank_transfer" ? `bank transfer${p.refund_account_label ? ` (${p.refund_account_label})` : ""}` : "cash"} on{" "}
+                      Refund of {cur()}{Math.round(p.refund_due).toLocaleString()} paid by {p.refund_method === "bank_transfer" ? `bank transfer${p.refund_account_label ? ` (${p.refund_account_label})` : ""}` : "cash"} on{" "}
                       {formatDate(p.refunded_at)}
                     </span>
                     <RefundSlipButton slipKey={`pickup-${p.id}`} />
@@ -607,8 +608,8 @@ export default function SaleDetailPage() {
               <div>
                 <p className="text-xs text-gray-500">Total</p>
                 {/* After a return the bill keeps its own total; the new figure is said underneath. */}
-                <p className="text-gray-900 font-medium">Rs. {(hasReturnAdjustment(sale) ? billedTotal(sale) : sale.total).toLocaleString()}</p>
-                {hasReturnAdjustment(sale) && <p className="text-xs text-gray-500">Rs. {sale.total.toLocaleString()} after return</p>}
+                <p className="text-gray-900 font-medium">{cur()}{(hasReturnAdjustment(sale) ? billedTotal(sale) : sale.total).toLocaleString()}</p>
+                {hasReturnAdjustment(sale) && <p className="text-xs text-gray-500">{cur()}{sale.total.toLocaleString()} after return</p>}
               </div>
             </div>
             {sale.is_voided ? (
@@ -656,8 +657,8 @@ export default function SaleDetailPage() {
                         </Td>
                         <Td className="text-gray-500">{row.items.length} sizes / colours</Td>
                         <Td align="right">{row.quantity}</Td>
-                        <Td align="right">{prices.length === 1 ? `Rs. ${prices[0].toLocaleString()}` : "varies"}</Td>
-                        <Td align="right" className="font-medium">Rs. {row.total.toLocaleString()}</Td>
+                        <Td align="right">{prices.length === 1 ? `${cur()}${prices[0].toLocaleString()}` : "varies"}</Td>
+                        <Td align="right" className="font-medium">{cur()}{row.total.toLocaleString()}</Td>
                       </tr>
                       {isOpen && row.items.map((item) => renderLine(item, true))}
                     </Fragment>
@@ -670,13 +671,13 @@ export default function SaleDetailPage() {
           <div className="flex flex-wrap justify-end mt-3 text-sm text-gray-600 gap-x-6 gap-y-1">
             {/* With items taken back, the bill's own total stays on show: it is the subtotal itself when there is no discount. */}
             <span className={hasReturnAdjustment(sale) && sale.discount <= 0 ? "font-semibold text-gray-900" : ""}>
-              {hasReturnAdjustment(sale) && sale.discount <= 0 ? "Bill total" : "Subtotal"}: Rs. {sale.subtotal.toLocaleString()}
+              {hasReturnAdjustment(sale) && sale.discount <= 0 ? "Bill total" : "Subtotal"}: {cur()}{sale.subtotal.toLocaleString()}
             </span>
-            {sale.discount > 0 && <span>Discount: -Rs. {sale.discount.toLocaleString()}</span>}
-            {sale.discount > 0 && hasReturnAdjustment(sale) && <span className="font-semibold text-gray-900">Bill total: Rs. {billedTotal(sale).toLocaleString()}</span>}
-            {(sale.returned_off ?? 0) > 0 && <span title="Items taken back that had not been paid for: they come off the total, and nothing is paid back">Returned (not paid for): -Rs. {sale.returned_off!.toLocaleString()}</span>}
-            {(sale.return_charge_added ?? 0) > 0 && <span>Return delivery charge: +Rs. {sale.return_charge_added!.toLocaleString()}</span>}
-            <span className="font-semibold text-gray-900">{hasReturnAdjustment(sale) ? "Total after return" : "Total"}: Rs. {sale.total.toLocaleString()}</span>
+            {sale.discount > 0 && <span>Discount: -{cur()}{sale.discount.toLocaleString()}</span>}
+            {sale.discount > 0 && hasReturnAdjustment(sale) && <span className="font-semibold text-gray-900">Bill total: {cur()}{billedTotal(sale).toLocaleString()}</span>}
+            {(sale.returned_off ?? 0) > 0 && <span title="Items taken back that had not been paid for: they come off the total, and nothing is paid back">Returned (not paid for): -{cur()}{sale.returned_off!.toLocaleString()}</span>}
+            {(sale.return_charge_added ?? 0) > 0 && <span>Return delivery charge: +{cur()}{sale.return_charge_added!.toLocaleString()}</span>}
+            <span className="font-semibold text-gray-900">{hasReturnAdjustment(sale) ? "Total after return" : "Total"}: {cur()}{sale.total.toLocaleString()}</span>
           </div>
           <DeliveryChargeSummary sale={sale} className="justify-end mt-2" />
         </>

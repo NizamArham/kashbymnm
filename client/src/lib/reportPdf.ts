@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
+import { drawBrand } from "./logo";
 import { previewPdf } from "./pdfPreview";
 
 export interface ReportColumn {
@@ -293,9 +293,7 @@ export function downloadTabularReport(opts: TabularReportOptions): void {
   // bare number 42 here would be 42pt, less than a third of the actual
   // invoice size, and exactly the "still too small" bug being fixed.
   const MM_TO_PT = 72 / 25.4;
-  const logoWidth = 42 * MM_TO_PT;
-  const logoHeight = logoWidth / NAME_LOGO_ASPECT_RATIO;
-  doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", pageWidth - marginX - logoWidth, y - 8, logoWidth, logoHeight, undefined, "SLOW");
+  drawBrand(doc, { anchor: "right", x: pageWidth - marginX, y: y - 8, w: 42 * MM_TO_PT, fontSize: 16 });
 
   if (opts.headerFields && opts.headerFields.length > 0) {
     // Same visual language as the invoice's own kvRow: gray label,

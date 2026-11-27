@@ -1,3 +1,4 @@
+import { shop } from "./shop";
 import { BusinessInfo } from "./types";
 
 // The waybill's return-address footer defaults from the shop's own
@@ -15,7 +16,7 @@ export function applyBusinessInfoToReturnAddress(
 ) {
   if (info.business_name) setName(info.business_name);
   const addressParts = [info.address_line1, info.address_line2, info.city].filter(Boolean);
-  if (addressParts.length > 0) setAddress(`${addressParts.join(", ")},\nSri Lanka.`);
+  if (addressParts.length > 0) setAddress(`${addressParts.join(", ")},\n${shop().country}.`);
   if (info.phone) setPhone(info.phone);
   if (info.website) setWebsite(info.website);
 }

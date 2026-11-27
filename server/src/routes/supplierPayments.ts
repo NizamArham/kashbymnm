@@ -5,6 +5,7 @@ import { ApiError, asyncHandler } from "../lib/errors";
 import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { toPayByPurchase } from "../lib/supplierOwing";
+import { cur } from "../lib/shopSettings";
 
 export const supplierPaymentsRouter = Router();
 
@@ -137,7 +138,7 @@ supplierPaymentsRouter.post(
       }
       if (remaining > 0.009) {
         const needed = Math.round((data.amount - remaining) * 100) / 100;
-        throw new ApiError(409, `That's Rs. ${Math.round(remaining).toLocaleString()} more than the Rs. ${needed.toLocaleString()} still to pay on the bills you picked.`);
+        throw new ApiError(409, `That's ${cur()}${Math.round(remaining).toLocaleString()} more than the ${cur()}${needed.toLocaleString()} still to pay on the bills you picked.`);
       }
 
       const id = db.transaction(() => {
@@ -430,7 +431,7 @@ supplierPaymentsRouter.get(
           date: p.purchase_date,
           type: "purchase" as const,
           label: `Purchase ${p.purchase_code}${
-            wasPrepaid ? (netOwed <= 0 ? " (paid in full at purchase)" : ` (Rs. ${unlinkedPaid.toLocaleString()} paid at purchase)`) : ""
+            wasPrepaid ? (netOwed <= 0 ? " (paid in full at purchase)" : ` (${cur()}${unlinkedPaid.toLocaleString()} paid at purchase)`) : ""
           }`,
           amount: Math.abs(netOwed),
           effect: netOwed,

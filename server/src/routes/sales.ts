@@ -24,6 +24,7 @@ import { assertNotHeldByAnother, endOfDay, holdEndOf, holdUnits, releaseHold } f
 import { LIVE_COD_SQL } from "../lib/deliveryCod";
 import { freeSku } from "../lib/stockEntry";
 import "../lib/heldPieces";
+import { cur } from "../lib/shopSettings";
 
 // What came off an invoice's total because items were taken back that had not been paid for (nothing paid back), and what a courier return's
 // delivery share added to it — so the printed invoice can say why its total is not the subtotal. Returns from before written_off was recorded
@@ -276,7 +277,7 @@ function openBorrowedItems(manualItems: ManualSaleItem[], invoice: string, saleI
         // The held piece this sells is no longer held: it is part of this sale now.
         if (m.held_id && i === 0) {
           const done = db
-            .prepare(`UPDATE held_pieces SET status = 'sold', sale_id = ?, inventory_id = ?, resolved_at = datetime('now', '+330 minutes') WHERE id = ? AND status = 'held'`)
+            .prepare(`UPDATE held_pieces SET status = 'sold', sale_id = ?, inventory_id = ?, resolved_at = shop_now() WHERE id = ? AND status = 'held'`)
             .run(saleId, unitId, m.held_id);
           if (done.changes !== 1) throw new ApiError(409, "That held piece has already been sold or sent back — take it off the sale.");
         }
@@ -412,7 +413,7 @@ function computePaymentOutcome(input: PaymentOutcomeInput): PaymentOutcome {
     const balanceRow = db
       .prepare(
         `SELECT COALESCE(SUM(amount), 0) as balance FROM store_credit_transactions
-         WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+330 minutes') OR amount < 0)`
+         WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > shop_now() OR amount < 0)`
       )
       .get(input.customer_id) as { balance: number };
     storeCreditApplied = Math.min(input.store_credit_applied, balanceRow.balance, input.total);
@@ -479,7 +480,7 @@ salesRouter.get(
       conditions.push("LOWER(sales.invoice) LIKE LOWER(?)");
       params.push(`%${invoiceEnds}`);
       if (req.user!.role === "staff") {
-        conditions.push("sales.date >= date('now', '+330 minutes', ?)");
+        conditions.push("sales.date >= date(shop_today(), ?)");
         params.push(`-${CASHIER_HISTORY_DAYS - 1} days`);
       }
     }
@@ -488,7 +489,7 @@ salesRouter.get(
       if (req.query.window === "all") {
         approveIfNeeded(req, res, [`sales older than the last ${CASHIER_HISTORY_DAYS} days`], "This sales history");
       } else {
-        conditions.push("sales.date >= date('now', '+330 minutes', ?)");
+        conditions.push("sales.date >= date(shop_today(), ?)");
         params.push(`-${CASHIER_HISTORY_DAYS - 1} days`);
       }
     }
@@ -499,7 +500,7 @@ salesRouter.get(
                 deliveries.delivery_partner, delivery_partners.kind as delivery_partner_kind, delivery_partners.collects_cod as delivery_partner_collects_cod,
                 deliveries.delivery_status as delivery_status, ${LIVE_COD_SQL} as delivery_cod_amount, ${RETURNED_OFF_SQL},
                 (SELECT MAX(hi.held_until) FROM inventory hi
-                  WHERE hi.held_for_sale_id = sales.id AND hi.held_until > datetime('now', '+330 minutes')) AS hold_until,
+                  WHERE hi.held_for_sale_id = sales.id AND hi.held_until > shop_now()) AS hold_until,
                 ${SALE_EXCHANGE_FLAGS_SQL}
          FROM sales
          LEFT JOIN customers ON customers.id = sales.customer_id
@@ -622,7 +623,7 @@ salesRouter.get(
         .get(sale.id) as { pickup_charge: number } | undefined;
       if (cameBack) note = "The parcel came back, so no delivery fee was collected.";
       else if (waitingExchange && waitingExchange.pickup_charge > 0)
-        note = `The Rs. ${waitingExchange.pickup_charge.toLocaleString()} return charge for the old item only counts once it's received.`;
+        note = `The ${cur()}${waitingExchange.pickup_charge.toLocaleString()} return charge for the old item only counts once it's received.`;
       else if (delivery.is_free_delivery && !note) note = "Free delivery — you paid the courier.";
       deliveryView = {
         partner: delivery.partner_name ?? null,
@@ -894,7 +895,7 @@ salesRouter.post(
     const exchangePickupShare = data.exchange ? Math.round((data.exchange.pickup_charge * data.exchange.customer_share_pct) / 100) : 0;
     const exchangeDue = exchangeSources ? Math.max(0, total - exchangeApplied + (deliveryPlan?.fee ?? 0) + exchangePickupShare) : 0;
     if (exchangeSources && data.amount_paid + data.store_credit_applied > exchangeDue + 0.5) {
-      throw new ApiError(400, `That's more than this exchange comes to — Rs. ${exchangeDue.toLocaleString()} is due before the old items come back.`);
+      throw new ApiError(400, `That's more than this exchange comes to — ${cur()}${exchangeDue.toLocaleString()} is due before the old items come back.`);
     }
 
     const { storeCreditApplied, productAmountPaid, feePaid, payment_status: paymentStatusOfDue, change_due, overpaid_amount } = computePaymentOutcome({
@@ -1239,7 +1240,7 @@ salesRouter.post(
     const holdUntil = data.hold_stock || exchangeNeedsApproval ? endOfDay() : null;
     const validUntil =
       holdUntil ??
-      (db.prepare(`SELECT datetime('now', '+330 minutes', '+' || ? || ' days') as d`).get(data.valid_days) as { d: string }).d;
+      (db.prepare(`SELECT datetime(shop_now(), '+' || ? || ' days') as d`).get(data.valid_days) as { d: string }).d;
 
     const runQuotationTransaction = db.transaction(() => {
       const saleResult = db
@@ -1248,7 +1249,7 @@ salesRouter.post(
              (invoice, customer_id, salesperson, subtotal, discount, manual_discount, coupon_discount, coupon_code,
               total, amount_paid, payment_status, sale_type, loyalty_points_earned, status, quotation_valid_until, exchange_draft,
               approval_status, approved_by, approved_at, auto_approved)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, 'quotation', ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', '+330 minutes') END, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, 'quotation', ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE shop_now() END, ?)`
         )
         .run(
           invoice,
@@ -1356,7 +1357,7 @@ salesRouter.put(
     const holdUntil = data.hold_stock ? endOfDay() : null;
     const validUntil =
       holdUntil ??
-      (db.prepare(`SELECT datetime('now', '+330 minutes', '+' || ? || ' days') as d`).get(data.valid_days) as { d: string }).d;
+      (db.prepare(`SELECT datetime(shop_now(), '+' || ? || ' days') as d`).get(data.valid_days) as { d: string }).d;
 
     db.transaction(() => {
       db.prepare(
@@ -1461,11 +1462,11 @@ salesRouter.put(
     db.transaction(() => {
       if (data.decision === "approve") {
         db.prepare(
-          `UPDATE sales SET approval_status = 'approved', approved_by = ?, approved_at = datetime('now', '+330 minutes'), auto_approved = 0, decision_reason = ? WHERE id = ?`
+          `UPDATE sales SET approval_status = 'approved', approved_by = ?, approved_at = shop_now(), auto_approved = 0, decision_reason = ? WHERE id = ?`
         ).run(actorOf(req).id, data.reason ?? null, sale.id);
       } else {
         db.prepare(
-          `UPDATE sales SET approval_status = 'declined', approved_by = ?, approved_at = datetime('now', '+330 minutes'), decision_reason = ? WHERE id = ?`
+          `UPDATE sales SET approval_status = 'declined', approved_by = ?, approved_at = shop_now(), decision_reason = ? WHERE id = ?`
         ).run(actorOf(req).id, data.reason!, sale.id);
         releaseHold(sale.id);
       }
@@ -1843,7 +1844,7 @@ salesRouter.put(
       }
 
       db.prepare(
-        `UPDATE sales SET is_voided = 1, voided_at = datetime('now', '+330 minutes'), void_reason = ? WHERE id = ?`
+        `UPDATE sales SET is_voided = 1, voided_at = shop_now(), void_reason = ? WHERE id = ?`
       ).run(reasonInput.reason ?? null, req.params.id);
     });
 
@@ -1854,7 +1855,7 @@ salesRouter.put(
       "sale_void",
       "sale",
       sale.id,
-      `Voided sale ${sale.invoice} (Rs. ${sale.total.toLocaleString()})${reasonInput.reason ? ` — ${reasonInput.reason}` : ""}`
+      `Voided sale ${sale.invoice} (${cur()}${sale.total.toLocaleString()})${reasonInput.reason ? ` — ${reasonInput.reason}` : ""}`
     );
 
     const updated = db.prepare(`SELECT * FROM sales WHERE id = ?`).get(req.params.id);

@@ -1,9 +1,10 @@
 import jsPDF from "jspdf";
 import JsBarcode from "jsbarcode";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
+import { fitLogo, drawLogo } from "./logo";
 import { WaybillLabelData } from "../components/WaybillLabel";
 import { SaleExchange } from "./types";
 import { isInternational, labelCityLine } from "./address";
+import { code, shopName } from "./shop";
 
 // Renders the A6 waybill label by drawing directly into the PDF with
 // jsPDF's own text/shape primitives, instead of screenshotting the live
@@ -164,7 +165,7 @@ function layoutMiddleGroup(doc: jsPDF, data: WaybillLabelData, startY: number, d
   if (draw) {
     doc.text("DELIVERY INSTRUCTION", MARGIN, startY + y + rowH * 0.78);
     if (data.paymentType === "COD" && data.codAmount > 0) {
-      const codText = `${Math.round(data.codAmount).toLocaleString("en-US")} LKR`;
+      const codText = `${Math.round(data.codAmount).toLocaleString("en-US")} ${code()}`;
       blackTag(doc, codText, RIGHT_X, startY + y - 1, fs(13), "right");
     }
   }
@@ -231,8 +232,9 @@ function layoutBottomGroup(doc: jsPDF, data: WaybillLabelData, startY: number, d
   if (draw) divider(doc, startY + y);
   y += 4;
 
-  const logoWidth = 34 * SCALE;
-  const logoHeight = logoWidth / NAME_LOGO_ASPECT_RATIO;
+  const logoBox = fitLogo(34 * SCALE);
+  const logoWidth = logoBox.w;
+  const logoHeight = logoBox.h;
   const returnTagH = draw ? blackTag(doc, "In case of non-delivery, [ Return ]", MARGIN, startY + y, fs(11)) : (() => {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(fs(11));
@@ -241,11 +243,11 @@ function layoutBottomGroup(doc: jsPDF, data: WaybillLabelData, startY: number, d
   const returnBlockTop = y;
   y += returnTagH + 2.5;
 
-  const returnTextMaxWidth = CONTENT_W - logoWidth - 3;
+  const returnTextMaxWidth = logoWidth > 0 ? CONTENT_W - logoWidth - 3 : CONTENT_W;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(fs(11));
-  const bizDims = doc.getTextDimensions(data.returnBusinessName || "M&M Clothing");
-  if (draw) doc.text(data.returnBusinessName || "M&M Clothing", MARGIN, startY + y + bizDims.h * 0.78);
+  const bizDims = doc.getTextDimensions(data.returnBusinessName || shopName());
+  if (draw) doc.text(data.returnBusinessName || shopName(), MARGIN, startY + y + bizDims.h * 0.78);
   y += bizDims.h + 1.2;
 
   doc.setFont("helvetica", "normal");
@@ -268,7 +270,7 @@ function layoutBottomGroup(doc: jsPDF, data: WaybillLabelData, startY: number, d
     // Vertically center the logo alongside the return text block.
     const textBlockHeight = y - returnBlockTop - returnTagH - 2.5;
     const logoY = startY + returnBlockTop + returnTagH + 2.5 + Math.max(0, (textBlockHeight - logoHeight) / 2);
-    doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", RIGHT_X - logoWidth, logoY, logoWidth, logoHeight, undefined, "FAST");
+    drawLogo(doc, RIGHT_X - logoWidth, logoY, logoBox, "FAST");
   }
 
   return y;
@@ -452,7 +454,7 @@ function layoutCollectNote(doc: jsPDF, data: WaybillLabelData, items: ExchangeRe
   if (data.paymentType === "COD" && data.codAmount > 0) {
     section();
     // Label at the left, the amount at the right, sharing one baseline.
-    const amount = `${Math.round(data.codAmount).toLocaleString("en-US")} LKR`;
+    const amount = `${Math.round(data.codAmount).toLocaleString("en-US")} ${code()}`;
     const amountH = textBlock(doc, draw, at(), amount, { size: 20, style: "bold", align: "right" });
     doc.setFont("helvetica", "bold");
     doc.setFontSize(fs(8.5));
@@ -480,7 +482,7 @@ function layoutReturnWaybill(doc: jsPDF, data: WaybillLabelData, items: Exchange
   doc.setFontSize(fs(11.5));
   const tagH = draw ? blackTag(doc, "DELIVER [ TO ]", MARGIN, at(), fs(11.5)) : doc.getTextDimensions("DELIVER [ TO ]").h + TAG_PAD_Y * 2;
   y += tagH + 2.5;
-  y += textBlock(doc, draw, at(), data.returnBusinessName || "M&M Clothing", { size: 17, style: "bold", maxWidth: CONTENT_W, maxLines: 1 }) + 0.8;
+  y += textBlock(doc, draw, at(), data.returnBusinessName || shopName(), { size: 17, style: "bold", maxWidth: CONTENT_W, maxLines: 1 }) + 0.8;
   for (const line of data.returnAddressLines.filter(Boolean)) {
     y += textBlock(doc, draw, at(), line, { size: 11.5, maxWidth: CONTENT_W, maxLines: 2 }) + 0.4;
   }

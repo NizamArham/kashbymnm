@@ -3,6 +3,7 @@ import { api, ApiRequestError } from "../lib/api";
 import { Button, ErrorText, Modal, RefLink, Table, Td, Th } from "./ui";
 import { PRODUCT_POPUP } from "./ProductViewTabs";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 interface Lot {
   purchase_id: number | null;
@@ -40,7 +41,7 @@ interface Details {
 
 const RECOUNT_WORDS: Record<string, string> = { matched: "matched", needs_review: "a difference to decide", looking: "some pieces being looked for", resolved: "a difference settled" };
 
-const rs = (n: number | null | undefined) => (n == null ? "—" : `Rs. ${Math.round(n).toLocaleString()}`);
+const rs = (n: number | null | undefined) => (n == null ? "—" : `${cur()}${Math.round(n).toLocaleString()}`);
 
 // What a product is and where its stock came from — cost, selling price, supplier, and one line per purchase it was bought on.
 // Admin only: the numbers come from an admin-only endpoint (cost prices and suppliers are never shown to staff).

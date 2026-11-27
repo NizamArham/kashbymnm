@@ -1,9 +1,10 @@
 import jsPDF from "jspdf";
 import { api } from "./api";
 import { BusinessInfo, ExchangeOutcome } from "./types";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "./logoAsset";
-import { shopBankDetails, amountOnly, amountLKR } from "./receipts";
+import { drawBrand } from "./logo";
+import { shopBankDetails, amountOnly, amountWithCode } from "./receipts";
 import { previewPdf } from "./pdfPreview";
+import { shopName } from "./shop";
 
 interface AmountDue {
   customer: { id: number; name: string; customer_code: string; phone: string | null };
@@ -43,7 +44,7 @@ export function generateBalanceSlip(due: AmountDue, businessInfo: BusinessInfo |
   const exchangeOutcomes = due.exchange_outcomes ?? [];
   const creditApplied = Math.min(store_credit, owed);
   const creditLeft = Math.max(0, store_credit - creditApplied);
-  const businessName = businessInfo?.business_name || "M&M Clothing";
+  const businessName = businessInfo?.business_name || shopName();
 
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = 210;
@@ -58,8 +59,7 @@ export function generateBalanceSlip(due: AmountDue, businessInfo: BusinessInfo |
   doc.text([customer.customer_code, customer.name, "Balance Slip"].join("  ·  "), marginX, y);
   y += 10;
 
-  const logoWidth = 42;
-  doc.addImage(NAME_LOGO_PNG_BASE64, "PNG", rightX - logoWidth, y - 8, logoWidth, logoWidth / NAME_LOGO_ASPECT_RATIO, undefined, "SLOW");
+  drawBrand(doc, { anchor: "right", x: rightX, y: y - 8, w: 42, fontSize: 16 });
   y += 20;
 
   const labelX = marginX;
@@ -159,7 +159,7 @@ export function generateBalanceSlip(due: AmountDue, businessInfo: BusinessInfo |
   doc.setTextColor(20);
   doc.text("Total Due", totalsX, y);
   doc.setFontSize(12);
-  doc.text(amountLKR(amount_to_pay), rightX, y, { align: "right" });
+  doc.text(amountWithCode(amount_to_pay), rightX, y, { align: "right" });
   if (creditLeft > 0) {
     y += 6.5;
     doc.setFontSize(9.5);
@@ -189,12 +189,16 @@ export function generateBalanceSlip(due: AmountDue, businessInfo: BusinessInfo |
   doc.setFontSize(12);
   if (amount_to_pay > 0) {
     const { accountName, accountNumber, bankName } = shopBankDetails(businessInfo);
-    kvRow("Pay Here", (x, yy) => doc.text(accountName, x, yy));
-    doc.setTextColor(20);
-    doc.text(accountNumber, valueX, y);
-    y += 5.8;
-    doc.text(bankName, valueX, y);
-    y += 5.8;
+    if (accountNumber) {
+      kvRow("Pay Here", (x, yy) => doc.text(accountName, x, yy));
+      doc.setTextColor(20);
+      doc.text(accountNumber, valueX, y);
+      y += 5.8;
+      if (bankName) {
+        doc.text(bankName, valueX, y);
+        y += 5.8;
+      }
+    }
     kvRow("Ref", (x, yy) => doc.text(customer.customer_code, x, yy));
   }
 

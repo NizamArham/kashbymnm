@@ -9,6 +9,7 @@ import { useAdminApproval } from "./AdminApproval";
 import { SHARE_OPTIONS } from "../lib/pickupShare";
 import { clearExchangeDraft, exchangeDraftFor, saveExchangeDraft, setExchangePopupVisible } from "../lib/exchangeDraft";
 import { Button, Dropdown, DropdownOption, ErrorText, FormGroup, HelpHint, Input, Label, Modal, MoneyInput } from "./ui";
+import { cur, sym } from "../lib/shop";
 
 interface EligibleItem {
   sale_item_id: number;
@@ -31,7 +32,7 @@ interface NewLine {
   unitId?: number; // set when one particular piece was scanned or typed by its SKU / barcode — the line is that piece
 }
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const variant = (size: string | null, color: string | null) => [size, color].filter(Boolean).join(" / ");
 const tagOf = (u: InventoryUnit) => u.selling_price ?? u.product_selling_price ?? 0;
 // One entry per product / size / colour / price — the key a new-item line is made of.
@@ -622,7 +623,7 @@ export default function OnlineExchangeModal({
 
           <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-3 lg:overflow-y-auto lg:border-l lg:border-t-0">
             <Label>
-              Return charge (Rs.){" "}
+              Return charge ({sym()}){" "}
               <HelpHint
                 text={
                   returnVia === "delivery"

@@ -21,6 +21,7 @@ import { whatsappNumber } from "../lib/phone";
 import { addressText, isInternational } from "../lib/address";
 import { useConfirm } from "../components/Feedback";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur, shopFileTag, shopName } from "../lib/shop";
 
 function formatLabelDate(d: Date): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -36,10 +37,10 @@ function formatLabelDate(d: Date): string {
 // the original physical label was lost or damaged.
 async function redownloadWaybill(d: Delivery) {
   const businessInfo = await api.get<BusinessInfo | null>("/business-info").catch(() => null);
-  let returnBusinessName = "M&M Clothing";
-  let returnAddress = "78/2 Anderson Rd, Dehiwala,\nSri Lanka.";
-  let returnPhone = "+94 70-5500174";
-  let returnWebsite = "www.mnmclothing.lk";
+  let returnBusinessName = shopName();
+  let returnAddress = "";
+  let returnPhone = "";
+  let returnWebsite = "";
   if (businessInfo) {
     applyBusinessInfoToReturnAddress(
       businessInfo,
@@ -76,7 +77,7 @@ async function redownloadWaybill(d: Delivery) {
   // An exchange still waiting for its old items reprints all three labels.
   const returnItems = returnItemsOf(d.exchange);
   const pdf = returnItems ? generateExchangeWaybillsPdf(labelData, returnItems) : generateWaybillLabelPdf(labelData);
-  previewPdf(pdf, `M&M_${returnItems ? "Exchange_Waybills" : "Waybill"}_${d.tracking_number}.pdf`);
+  previewPdf(pdf, `${shopFileTag()}_${returnItems ? "Exchange_Waybills" : "Waybill"}_${d.tracking_number}.pdf`);
 }
 
 // No fetch needed — phone and invoice are already on the delivery
@@ -84,7 +85,7 @@ async function redownloadWaybill(d: Delivery) {
 // inside the click itself or Chrome silently blocks it as a popup.
 function contactViaWhatsApp(d: Delivery) {
   if (!d.customer_phone) return;
-  const message = `Hi ${d.customer_name ?? "there"}, this is M&M Clothing regarding your order ${d.invoice ?? ""}.`;
+  const message = `Hi ${d.customer_name ?? "there"}, this is ${shopName()} regarding your order ${d.invoice ?? ""}.`;
   window.open(`https://wa.me/${whatsappNumber(d.customer_phone)}?text=${encodeURIComponent(message)}`, "_blank");
 }
 
@@ -93,7 +94,7 @@ function toISODate(d: Date): string {
 }
 
 function money(n: number | null | undefined): string {
-  return `Rs. ${(n ?? 0).toLocaleString()}`;
+  return `${cur()}${(n ?? 0).toLocaleString()}`;
 }
 
 // "Uber · Rs. 650 · customer pays" for an on-demand order, where who

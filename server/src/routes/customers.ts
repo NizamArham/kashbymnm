@@ -15,6 +15,7 @@ import { maskAccount, refundEventsForCustomer, returnedEventsForCustomer } from 
 import { returnedValueForCustomer } from "../lib/returnedRevenue";
 import { refundStoreCredit, usableStoreCredit } from "../lib/storeCreditRefund";
 import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
+import { cur } from "../lib/shopSettings";
 
 export const customersRouter = Router();
 
@@ -96,7 +97,7 @@ const USABLE_CREDIT_SUBQUERY = `
   COALESCE(
     (SELECT SUM(amount) FROM store_credit_transactions
      WHERE customer_id = customers.id
-       AND (expires_at IS NULL OR expires_at > datetime('now', '+330 minutes') OR amount < 0)),
+       AND (expires_at IS NULL OR expires_at > shop_now() OR amount < 0)),
     0
   )
 `;
@@ -414,7 +415,7 @@ customersRouter.put(
 
     const data = suspendInput.parse(req.body);
     db.prepare(
-      `UPDATE customers SET is_suspended = 1, suspended_reason = ?, suspended_at = datetime('now', '+330 minutes') WHERE id = ?`
+      `UPDATE customers SET is_suspended = 1, suspended_reason = ?, suspended_at = shop_now() WHERE id = ?`
     ).run(data.reason, req.params.id);
 
     logAudit(req.user!, "customer_suspend", "customer", Number(req.params.id), `Suspended customer ${existing.name} — ${data.reason}`);
@@ -437,7 +438,7 @@ customersRouter.put(
 
     const data = suspendInput.parse(req.body);
     db.prepare(
-      `UPDATE customers SET is_suspended = 0, reactivated_reason = ?, reactivated_at = datetime('now', '+330 minutes') WHERE id = ?`
+      `UPDATE customers SET is_suspended = 0, reactivated_reason = ?, reactivated_at = shop_now() WHERE id = ?`
     ).run(data.reason, req.params.id);
 
     logAudit(req.user!, "customer_reactivate", "customer", Number(req.params.id), `Reactivated customer ${existing.name} — ${data.reason}`);
@@ -879,7 +880,7 @@ customersRouter.get(
         title: `Returned ${d.invoice} — ${d.title}`,
         details: [
           `${d.by_courier ? "Sent back by courier" : "Taken back"} from ${d.invoice}${d.reason ? ` · ${d.reason.replace(/^Courier return — /, "")}` : ""}`,
-          `Rs. ${d.written_off.toLocaleString()} came off what they owed — it hadn't been paid for, so nothing is paid back`,
+          `${cur()}${d.written_off.toLocaleString()} came off what they owed — it hadn't been paid for, so nothing is paid back`,
         ],
         amount: d.written_off,
         effect: -d.written_off,
@@ -962,7 +963,7 @@ customersRouter.get(
         type: "returned" as const,
         label: `Returned ${inv} — ${itemWhat(r.items)}`,
         title: `Returned ${inv} — ${itemWhat(r.items)}`,
-        details: [`Taken back from ${inv}${r.reason ? ` · ${r.reason}` : ""}`, ...(r.paid ? [] : [`Refund of Rs. ${r.refund_total.toLocaleString()} approved — waiting to be paid out`])],
+        details: [`Taken back from ${inv}${r.reason ? ` · ${r.reason}` : ""}`, ...(r.paid ? [] : [`Refund of ${cur()}${r.refund_total.toLocaleString()} approved — waiting to be paid out`])],
         amount: r.returned_value,
         effect: -r.returned_value,
         sale_id: r.sale_id,
@@ -1193,7 +1194,7 @@ customersRouter.get(
     // invoice saying how it was paid, and which return the credit came from.
     const detailsBySale = new Map<number, string[]>();
     const addDetail = (saleId: number, text: string) => detailsBySale.set(saleId, [...(detailsBySale.get(saleId) ?? []), text]);
-    const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+    const money = (n: number) => `${cur()}${n.toLocaleString()}`;
     const spentSales = new Set<number>();
     // An overpayment kept as credit and a later correction of it are one
     // story: only what's left after netting them is worth a line.
@@ -1279,7 +1280,7 @@ customersRouter.post(
       "store_credit_refund",
       "customer",
       customer.id,
-      `Refunded Rs. ${data.amount.toLocaleString()} of ${customer.name}'s store credit (${data.method.replace("_", " ")}${account ? ` to ${account.bank_name} ${account.account_number}` : ""}) — ${transaction_code}`
+      `Refunded ${cur()}${data.amount.toLocaleString()} of ${customer.name}'s store credit (${data.method.replace("_", " ")}${account ? ` to ${account.bank_name} ${account.account_number}` : ""}) — ${transaction_code}`
     );
     res.json({ transaction_code, store_credit: usableStoreCredit(customer.id) });
   })
@@ -1317,7 +1318,7 @@ customersRouter.post(
       "store_credit_grant",
       "customer",
       customer.id,
-      `Gave ${customer.name} Rs. ${data.amount.toLocaleString()} of store credit — ${data.reason}${data.expiry_days ? ` (valid ${data.expiry_days} days)` : ""}`
+      `Gave ${customer.name} ${cur()}${data.amount.toLocaleString()} of store credit — ${data.reason}${data.expiry_days ? ` (valid ${data.expiry_days} days)` : ""}`
     );
     res.status(201).json({ store_credit: usableStoreCredit(customer.id) });
   })
@@ -1576,11 +1577,11 @@ customersRouter.post(
       const { balance } = db
         .prepare(
           `SELECT COALESCE(SUM(amount), 0) as balance FROM store_credit_transactions
-           WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+330 minutes') OR amount < 0)`
+           WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > shop_now() OR amount < 0)`
         )
         .get(req.params.id) as { balance: number };
       if (totalAmount > balance) {
-        throw new ApiError(409, `${customer.name} only has Rs. ${Math.max(0, balance).toLocaleString()} of store credit available.`);
+        throw new ApiError(409, `${customer.name} only has ${cur()}${Math.max(0, balance).toLocaleString()} of store credit available.`);
       }
     }
 
@@ -1595,7 +1596,7 @@ customersRouter.post(
       }
       if (unapplied > 0.009) {
         const owed = Math.round((totalAmount - unapplied) * 100) / 100;
-        throw new ApiError(409, `That's Rs. ${Math.round(unapplied).toLocaleString()} more than the Rs. ${owed.toLocaleString()} owed on the bills you picked.`);
+        throw new ApiError(409, `That's ${cur()}${Math.round(unapplied).toLocaleString()} more than the ${cur()}${owed.toLocaleString()} owed on the bills you picked.`);
       }
     }
 
@@ -1690,7 +1691,7 @@ customersRouter.post(
             data.method,
             req.params.id,
             excess,
-            `Rs. ${excess.toLocaleString()} paid over what ${customer.name} (${customer.customer_code}) owed — kept as store credit`
+            `${cur()}${excess.toLocaleString()} paid over what ${customer.name} (${customer.customer_code}) owed — kept as store credit`
           );
           db.prepare(
             `INSERT INTO store_credit_transactions (customer_id, amount, reason, reference_id, notes, expires_at)
@@ -1775,7 +1776,7 @@ customersRouter.put(
     if (data.blocked) {
       if (!data.reason || data.reason.length < 3) throw new ApiError(400, "A reason is required to block loyalty points.");
       db.prepare(
-        `UPDATE customers SET loyalty_blocked = 1, loyalty_block_reason = ?, loyalty_blocked_at = datetime('now', '+330 minutes') WHERE id = ?`
+        `UPDATE customers SET loyalty_blocked = 1, loyalty_block_reason = ?, loyalty_blocked_at = shop_now() WHERE id = ?`
       ).run(data.reason, existing.id);
       logAudit(req.user!, "loyalty_block", "customer", existing.id, `Blocked loyalty points for ${existing.name} — ${data.reason}`);
     } else {
@@ -1820,7 +1821,7 @@ customersRouter.post(
       db.prepare(`INSERT INTO loyalty_transactions (customer_id, points, reason, notes) VALUES (?, ?, 'redemption', ?)`).run(
         req.params.id,
         -points,
-        `Redeemed ${points} points for Rs. ${creditAmount} store credit`
+        `Redeemed ${points} points for ${cur()}${creditAmount} store credit`
       );
 
       db.prepare(`INSERT INTO store_credit_transactions (customer_id, amount, reason, notes) VALUES (?, ?, 'redemption', ?)`).run(

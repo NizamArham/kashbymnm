@@ -9,7 +9,8 @@ import { APP_VERSION } from "./lib/version";
 
 // THE INSTALLED COPY'S TOOLBOX — small jobs done from the machine itself (the `kash` command runs these):
 //
-//   setup [--name "Full Name"] [--username owner]   makes the database and the first login (once; does nothing if a login exists)
+//   setup [--shop "Shop name"] [--country "Sri Lanka"] [--name "Full Name"] [--username owner] [--prefix ABC]
+//                                                   makes the database, the shop's details and the first login (once; does nothing if a login exists)
 //   reset-password <username>                       a new temporary password for a login that forgot theirs (they choose their own after)
 //   unlock [<username> | --all]                     opens logins locked for too many wrong passwords
 //   backup                                          makes today's backup now (if today's isn't there yet)
@@ -58,6 +59,14 @@ function systemAudit(description: string, action: string) {
   db.prepare(`INSERT INTO audit_log (staff_id, staff_name, action, entity_type, entity_id, description) VALUES (NULL, 'Server console', ?, 'staff', NULL, ?)`).run(action, description);
 }
 
+// A short code for waybills from the shop's name: the first letters of its words ("Sunrise Fashion House" → "SFH"), or the start of a
+// one-word name ("Kandy" → "KAN"). Editable later in Settings.
+function waybillPrefixFor(shopName: string): string {
+  const words = shopName.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return words.map((w) => w[0]).join("").slice(0, 4);
+  return (words[0] ?? "SHOP").slice(0, 3);
+}
+
 async function setup() {
   await prepareDatabase();
   const existing = (db.prepare(`SELECT COUNT(*) AS n FROM users`).get() as { n: number }).n;
@@ -66,6 +75,18 @@ async function setup() {
     return;
   }
 
+  const { REGION_PRESETS, setRegion, setOpenedYear } = await import("./lib/shopSettings");
+  const { installCountryPack } = await import("./lib/countryPacks");
+  const { SHOP_TIMEZONE, shopTodayText } = await import("./lib/shopTime");
+
+  const shopName = flag("shop") ?? (await ask("Your shop's name", "My Shop"));
+  // the country the shop is in: its currency, phone code and (for some countries) couriers follow from it
+  const wantedCountry = flag("country") ?? (await ask("Which country is the shop in? (" + REGION_PRESETS.map((p) => p.country).join(", ") + ")", REGION_PRESETS[0].country));
+  const preset =
+    REGION_PRESETS.find((p) => p.country.toLowerCase() === wantedCountry.trim().toLowerCase()) ??
+    REGION_PRESETS.find((p) => p.country.toLowerCase().startsWith(wantedCountry.trim().toLowerCase()));
+  if (!preset) throw new Error(`"${wantedCountry}" isn't one of the countries listed. Pick one of them (you can change any detail later in Settings).`);
+
   const name = flag("name") ?? (await ask("Your name", "Shop Owner"));
   const wanted = flag("username") ?? (await ask("Choose a username to sign in with", "owner"));
   const username = wanted.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
@@ -73,10 +94,24 @@ async function setup() {
 
   const { setPassword } = await import("./lib/accountSecurity");
   const password = temporaryPassword();
-  // The first login is the owner's: an admin, and (as the first one made) the account that can never be removed or demoted in the app.
-  const result = db.prepare(`INSERT INTO users (username, password_hash, role, name) VALUES (?, 'x', 'admin', ?)`).run(username, name.trim());
-  setPassword(Number(result.lastInsertRowid), password, true);
+  const prefix = (flag("prefix") ?? waybillPrefixFor(shopName)).toUpperCase().replace(/[^A-Z0-9&]/g, "").slice(0, 10) || "SHOP";
 
+  db.transaction(() => {
+    // The first login is the owner's: an admin, and (as the first one made) the account that can never be removed or demoted in the app.
+    const result = db.prepare(`INSERT INTO users (username, password_hash, role, name) VALUES (?, 'x', 'admin', ?)`).run(username, name.trim());
+    setPassword(Number(result.lastInsertRowid), password, true);
+
+    // the shop itself: its name on every receipt, its money and phone code, the year it opened (customer codes count the shop's age from it)
+    db.prepare(`INSERT INTO business_info (id, business_name) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET business_name = excluded.business_name`).run(shopName.trim());
+    const { timezone: _tz, ...region } = preset;
+    setRegion({ ...region, waybill_prefix: prefix });
+    setOpenedYear(Number(shopTodayText().slice(0, 4)));
+    installCountryPack(preset.country, prefix);
+  })();
+
+  console.log("");
+  console.log(`${shopName.trim()} is set up: ${preset.country}, amounts in ${preset.currency_symbol} (${preset.currency_code}), phone code ${preset.dial_code}, time zone ${SHOP_TIMEZONE}.`);
+  console.log("  (Change any of this later in Settings, or the time zone in the settings file.)");
   console.log("");
   console.log("The first login is ready:");
   console.log(`    Username:            ${username}`);

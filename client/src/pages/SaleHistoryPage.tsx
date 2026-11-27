@@ -21,6 +21,7 @@ import { useAdminApproval } from "../components/AdminApproval";
 import { useConfirm } from "../components/Feedback";
 import { formatDateTime } from "../lib/dates";
 import { billedTotal, hasReturnAdjustment } from "../lib/billedTotal";
+import { cur, shopName } from "../lib/shop";
 
 // Two separate questions, each answered on its own: WHEN (the period, or a custom date range) and
 // WHAT KIND of sale. They used to share one row of tabs, so picking "Voided" forgot the period.
@@ -426,7 +427,7 @@ export default function SaleHistoryPage() {
     }
 
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Sales Report",
+      headerLabel: `${shopName()} — Sales Report`,
       headerFields: [
         { label: "Report", value: reportTitleFor(period, startDate, endDate) },
         { label: "Period", value: rangeLabel },
@@ -451,8 +452,8 @@ export default function SaleHistoryPage() {
           sale.date.slice(0, 16).replace("T", " "),
           sale.customer_name ?? (sale.deleted_customer_snapshot ? `[Deleted: ${sale.deleted_customer_snapshot}]` : "Walk-in"),
           sale.sale_type === "online" ? "Online" : "In-Store",
-          `Rs. ${sale.total.toLocaleString()}`,
-          `Rs. ${sale.amount_paid.toLocaleString()}`,
+          `${cur()}${sale.total.toLocaleString()}`,
+          `${cur()}${sale.amount_paid.toLocaleString()}`,
           salePaymentLabel(sale),
           sale.is_voided ? "Voided" : saleStatusLabel(sale),
         ],
@@ -460,7 +461,7 @@ export default function SaleHistoryPage() {
       })),
       totalSummary: {
         label: "Total for this view",
-        amount: `Rs. ${periodTotal.toLocaleString()}`,
+        amount: `${cur()}${periodTotal.toLocaleString()}`,
         note: `${filteredSales.length} sale${filteredSales.length !== 1 ? "s" : ""}`,
       },
       filename: buildReportFilename(kind === "all" ? "Sales Report" : `Sales Report ${KINDS.find((k) => k.value === kind)?.label ?? ""}`, rangeLabel),
@@ -656,8 +657,8 @@ export default function SaleHistoryPage() {
                   )}
                 </Td>
                 <Td className={item.is_returned ? "line-through" : ""}>{item.quantity}</Td>
-                <Td className={item.is_returned ? "line-through" : ""}>Rs. {item.unit_price.toLocaleString()}</Td>
-                <Td className={item.is_returned ? "line-through" : ""}>Rs. {item.line_total.toLocaleString()}</Td>
+                <Td className={item.is_returned ? "line-through" : ""}>{cur()}{item.unit_price.toLocaleString()}</Td>
+                <Td className={item.is_returned ? "line-through" : ""}>{cur()}{item.line_total.toLocaleString()}</Td>
               </tr>
             ))}
           </tbody>
@@ -669,9 +670,9 @@ export default function SaleHistoryPage() {
         ) : null}
         {sale.discount > 0 && (
           <p className="text-xs text-gray-500 mt-2">
-            Discounts & Coupons: Rs. {sale.discount.toLocaleString()}
-            {sale.manual_discount > 0 && ` (manual: Rs. ${sale.manual_discount.toLocaleString()})`}
-            {sale.coupon_discount > 0 && ` (coupon ${sale.coupon_code}: Rs. ${sale.coupon_discount.toLocaleString()})`}
+            Discounts & Coupons: {cur()}{sale.discount.toLocaleString()}
+            {sale.manual_discount > 0 && ` (manual: ${cur()}${sale.manual_discount.toLocaleString()})`}
+            {sale.coupon_discount > 0 && ` (coupon ${sale.coupon_code}: ${cur()}${sale.coupon_discount.toLocaleString()})`}
           </p>
         )}
         <DeliveryChargeSummary sale={sale} className="mt-2" />
@@ -953,11 +954,11 @@ export default function SaleHistoryPage() {
       {!loading && (
         <p className="text-xs text-gray-500 mb-3">
           {filteredSales.length} sale{filteredSales.length !== 1 ? "s" : ""}
-          {isAdmin && <> · Rs. {periodTotal.toLocaleString()} total</>}
+          {isAdmin && <> · {cur()}{periodTotal.toLocaleString()} total</>}
           {isAdmin && kind === "credit" && filteredSales.length > 0 && (
             <>
               {" · "}
-              <span className="font-medium text-red-600">Rs. {filteredSales.reduce((sum, x) => sum + Math.max(0, x.total - x.amount_paid), 0).toLocaleString()} still owed</span>
+              <span className="font-medium text-red-600">{cur()}{filteredSales.reduce((sum, x) => sum + Math.max(0, x.total - x.amount_paid), 0).toLocaleString()} still owed</span>
             </>
           )}
           {kind === "cod" && filteredSales.some((x) => x.payment_status !== "paid") && (
@@ -1028,16 +1029,16 @@ export default function SaleHistoryPage() {
                       </Td>
                       <Td>{sale.sale_type === "online" ? "Online" : "In-Store"}</Td>
                       <Td align="right">
-                        Rs. {sale.total.toLocaleString()}
+                        {cur()}{sale.total.toLocaleString()}
                         {/* The total is what's left after a return; the bill's own total is said underneath so the old figure isn't lost. */}
-                        {hasReturnAdjustment(sale) && <div className="text-xs text-gray-400">billed Rs. {billedTotal(sale).toLocaleString()}</div>}
+                        {hasReturnAdjustment(sale) && <div className="text-xs text-gray-400">billed {cur()}{billedTotal(sale).toLocaleString()}</div>}
                       </Td>
-                      <Td align="right">Rs. {sale.amount_paid.toLocaleString()}</Td>
+                      <Td align="right">{cur()}{sale.amount_paid.toLocaleString()}</Td>
                       <Td>
                         <div className="capitalize">{salePaymentLabel(sale)}</div>
-                        {sale.change_due > 0 && <div className="text-xs text-gray-500 whitespace-nowrap">Change: Rs. {sale.change_due.toLocaleString()}</div>}
+                        {sale.change_due > 0 && <div className="text-xs text-gray-500 whitespace-nowrap">Change: {cur()}{sale.change_due.toLocaleString()}</div>}
                         {sale.overpaid_amount > 0 && (
-                          <div className="text-xs text-amber-600 whitespace-nowrap">Overpaid: Rs. {sale.overpaid_amount.toLocaleString()}</div>
+                          <div className="text-xs text-amber-600 whitespace-nowrap">Overpaid: {cur()}{sale.overpaid_amount.toLocaleString()}</div>
                         )}
                       </Td>
                       <Td>
@@ -1124,14 +1125,14 @@ export default function SaleHistoryPage() {
                   </div>
 
                   <RowCardStats>
-                    <RowCardStat label="Total" value={hasReturnAdjustment(sale) ? <>Rs. {sale.total.toLocaleString()} <span className="text-xs font-normal text-gray-400">(billed Rs. {billedTotal(sale).toLocaleString()})</span></> : `Rs. ${sale.total.toLocaleString()}`} />
-                    <RowCardStat label="Paid" value={`Rs. ${sale.amount_paid.toLocaleString()}`} />
+                    <RowCardStat label="Total" value={hasReturnAdjustment(sale) ? <>{cur()}{sale.total.toLocaleString()} <span className="text-xs font-normal text-gray-400">(billed {cur()}{billedTotal(sale).toLocaleString()})</span></> : `${cur()}${sale.total.toLocaleString()}`} />
+                    <RowCardStat label="Paid" value={`${cur()}${sale.amount_paid.toLocaleString()}`} />
                     <RowCardStat label="Payment" value={<span className="capitalize">{salePaymentLabel(sale)}</span>} />
                   </RowCardStats>
                   {(sale.change_due > 0 || sale.overpaid_amount > 0) && (
                     <p className="text-xs mt-1.5">
-                      {sale.change_due > 0 && <span className="text-gray-400">Change: Rs. {sale.change_due.toLocaleString()}</span>}
-                      {sale.overpaid_amount > 0 && <span className="text-amber-600">Overpaid: Rs. {sale.overpaid_amount.toLocaleString()}</span>}
+                      {sale.change_due > 0 && <span className="text-gray-400">Change: {cur()}{sale.change_due.toLocaleString()}</span>}
+                      {sale.overpaid_amount > 0 && <span className="text-amber-600">Overpaid: {cur()}{sale.overpaid_amount.toLocaleString()}</span>}
                     </p>
                   )}
 

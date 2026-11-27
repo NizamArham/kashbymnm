@@ -37,7 +37,7 @@ export function interpretCourierStatus(text: string | null | undefined): Courier
 // replaced with now, so delivery_date etc. are always a real timestamp.
 function normaliseTime(raw: string | null | undefined): string {
   if (raw && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw.trim())) return raw.trim().replace("T", " ").slice(0, 19);
-  return (db.prepare(`SELECT datetime('now', '+330 minutes') AS n`).get() as { n: string }).n;
+  return (db.prepare(`SELECT shop_now() AS n`).get() as { n: string }).n;
 }
 
 export interface CourierUpdate {

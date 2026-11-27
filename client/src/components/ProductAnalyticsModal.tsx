@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
 import { Button, ErrorText, Modal } from "./ui";
 import { PRODUCT_POPUP } from "./ProductViewTabs";
+import { cur } from "../lib/shop";
 
 interface Analytics {
   product: { id: number; product_title: string; selling_price: number };
@@ -21,7 +22,7 @@ interface Analytics {
   not_in_stock_list: { pieces: number; cost: number };
 }
 
-const rs = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const rs = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 // Profit and loss read as +/− so the direction is clear at a glance.
 const signed = (n: number) => `${n < 0 ? "−" : "+"}${rs(Math.abs(n))}`;
 const pcs = (n: number) => `${n} pc${n === 1 ? "" : "s"}`;

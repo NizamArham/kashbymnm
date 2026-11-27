@@ -12,6 +12,7 @@ import { customerShareOf, itemInActivePickup, listPickups, pickupById } from "..
 import { approveReturnRequest } from "./returns";
 import { bookCourierCharge } from "./courierReconciliation";
 import { oneTimeAccountInput, bankNoteOf } from "../lib/bankDetails";
+import { cur } from "../lib/shopSettings";
 
 // A COURIER RETURN, step by step (see lib/onlineReturns.ts for the stages):
 //   request → admin approves (the customer may send it back) → [customer sent it] → we mark it received (which service, tracking number,
@@ -23,7 +24,7 @@ export const returnPickupsRouter = Router();
 
 returnPickupsRouter.use(requireAuth);
 
-const NOW = `datetime('now', '+330 minutes')`;
+const NOW = `shop_now()`;
 
 // GET /api/return-pickups?status=open|closed|pending|report|all — the courier returns, newest first. open = approved and not finished;
 // pending = requests waiting for an admin's yes; report = inspection reports waiting for an admin; all = everything but pending requests.
@@ -317,7 +318,7 @@ returnPickupsRouter.put(
       "sale",
       pickup.sale_id,
       `${pickup.invoice}: courier return parcel received with ${after.partner_name}${tracking ? ` (tracking ${tracking})` : ` — ${NO_TRACKING}`}${
-        data.pickup_charge > 0 ? `, we paid Rs. ${data.pickup_charge.toLocaleString()}` : ""
+        data.pickup_charge > 0 ? `, we paid ${cur()}${data.pickup_charge.toLocaleString()}` : ""
       }`
     );
     // One record per tick: who, when, condition.
@@ -416,7 +417,7 @@ function executeReport(pickupId: number, actor: AuthUser, opts: { auto: boolean;
     const owed = pickup.resolution === "refund" ? refundDue : creditGiven;
     if (pickup.report_proposed !== null && pickup.report_proposed !== undefined) {
       if (pickup.report_proposed > owed + 0.5) {
-        throw new ApiError(400, `The proposed Rs. ${Math.round(pickup.report_proposed).toLocaleString()} is more than the most that can go back (Rs. ${owed.toLocaleString()}) — send the report back to be corrected.`);
+        throw new ApiError(400, `The proposed ${cur()}${Math.round(pickup.report_proposed).toLocaleString()} is more than the most that can go back (${cur()}${owed.toLocaleString()}) — send the report back to be corrected.`);
       }
       let cut = owed - pickup.report_proposed;
       if (cut > 0.5) {
@@ -459,9 +460,9 @@ function executeReport(pickupId: number, actor: AuthUser, opts: { auto: boolean;
     pickup.sale_id,
     `${pickup.invoice}: inspection report ${opts.auto ? "Auto-approved (recorded by admin)" : "approved"} — ${took} item${took === 1 ? "" : "s"} taken back${
       waiting.length - took ? `, ${waiting.length - took} not` : ""
-    }${refundDue > 0 ? `; Rs. ${refundDue.toLocaleString()} refund due` : ""}${creditGiven > 0 ? `; Rs. ${creditGiven.toLocaleString()} store credit granted` : ""}${
-      heldBack > 0 ? `; Rs. ${heldBack.toLocaleString()} held back for the delivery charge` : ""
-    }${charged > 0 ? `; Rs. ${charged.toLocaleString()} delivery charge added to what the customer owes` : ""}`
+    }${refundDue > 0 ? `; ${cur()}${refundDue.toLocaleString()} refund due` : ""}${creditGiven > 0 ? `; ${cur()}${creditGiven.toLocaleString()} store credit granted` : ""}${
+      heldBack > 0 ? `; ${cur()}${heldBack.toLocaleString()} held back for the delivery charge` : ""
+    }${charged > 0 ? `; ${cur()}${charged.toLocaleString()} delivery charge added to what the customer owes` : ""}`
   );
 }
 
@@ -523,7 +524,7 @@ returnPickupsRouter.put(
       pickup.sale_id,
       `${pickup.invoice}: inspection report filed — ${count("clean")} sellable, ${count("damaged")} damaged, ${count("missing_parts")} missing parts, ${count("not_per_policy")} not per policy; delivery charge ${
         data.customer_share_pct === undefined ? "n/a" : data.customer_share_pct === 0 ? "we pay" : data.customer_share_pct === 100 ? "customer pays" : `customer pays ${data.customer_share_pct}%`
-      }${data.proposed_amount !== undefined ? `; proposed Rs. ${Math.round(data.proposed_amount).toLocaleString()}` : ""}`
+      }${data.proposed_amount !== undefined ? `; proposed ${cur()}${Math.round(data.proposed_amount).toLocaleString()}` : ""}`
     );
     res.json(pickupById(pickup.id));
   })
@@ -646,7 +647,7 @@ returnPickupsRouter.put(
       "return_pickup_refunded",
       "sale",
       pickup.sale_id,
-      `${pickup.invoice}: courier return refund of Rs. ${paid.toLocaleString()} paid by ${data.method === "cash" ? "cash" : "bank transfer"} and booked in the cash book`
+      `${pickup.invoice}: courier return refund of ${cur()}${paid.toLocaleString()} paid by ${data.method === "cash" ? "cash" : "bank transfer"} and booked in the cash book`
     );
     res.json(pickupById(pickup.id));
   })

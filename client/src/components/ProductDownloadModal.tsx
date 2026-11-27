@@ -6,6 +6,7 @@ import { summarizeProductVariants } from "../lib/sizeSort";
 import { downloadTabularReport, buildReportFilename, todayLongDate, type ReportCellStyle, type ReportRow } from "../lib/reportPdf";
 import { Button, Modal, Table, Td, Th } from "./ui";
 import { PRODUCT_POPUP } from "./ProductViewTabs";
+import { shopName } from "../lib/shop";
 
 // The colour × size grid of a product's stock, with row/column totals — one calculation for both the PDF and the preview next to it.
 function buildStockMatrix(rows: { size: string; color: string; qty: number }[]) {
@@ -104,7 +105,7 @@ export default function ProductDownloadModal({
       const colorColWidth = Math.min(180, Math.max(80, longestColor * 6));
 
       downloadTabularReport({
-        headerLabel: "M&M Clothing — Stock Breakdown",
+        headerLabel: `${shopName()} — Stock Breakdown`,
         headerFields: [
           { label: "Product", value: title },
           { label: "Generated", value: todayLongDate() },

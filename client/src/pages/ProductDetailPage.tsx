@@ -9,6 +9,7 @@ import { useProductViews } from "../components/ProductViews";
 import { useAuth } from "../context/AuthContext";
 import { compareSizes } from "../lib/sizeSort";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 // What the sold-invoices lookup tells us at a glance (the full list is in the popup).
 interface SoldSummary {
@@ -122,12 +123,12 @@ export default function ProductDetailPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <div>
                 <p className="text-xs text-gray-500">Selling price</p>
-                <p className="text-gray-900 font-medium">Rs. {product.selling_price.toLocaleString()}</p>
+                <p className="text-gray-900 font-medium">{cur()}{product.selling_price.toLocaleString()}</p>
               </div>
               {product.cost_price !== undefined && (
                 <div>
                   <p className="text-xs text-gray-500">Cost price</p>
-                  <p className="text-gray-900 font-medium">Rs. {product.cost_price.toLocaleString()}</p>
+                  <p className="text-gray-900 font-medium">{cur()}{product.cost_price.toLocaleString()}</p>
                 </div>
               )}
               <div>
@@ -155,7 +156,7 @@ export default function ProductDetailPage() {
                   <div>
                     <p className="text-xs text-gray-500">Sold so far</p>
                     <p className="text-gray-900 font-medium">
-                      {sold.anySold ? `${sold.pieces} pc${sold.pieces === 1 ? "" : "s"} · Rs. ${sold.amount.toLocaleString()}` : "Not sold yet"}
+                      {sold.anySold ? `${sold.pieces} pc${sold.pieces === 1 ? "" : "s"} · ${cur()}${sold.amount.toLocaleString()}` : "Not sold yet"}
                     </p>
                   </div>
                   {sold.lastSold && (

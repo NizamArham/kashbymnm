@@ -6,6 +6,7 @@ import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { logAudit } from "../lib/auditLog";
 import { getPartner, tariffFor, holdsCod } from "../lib/deliveryPartners";
+import { cur } from "../lib/shopSettings";
 
 export const courierReconciliationRouter = Router();
 courierReconciliationRouter.use(requireAuth, requireRole("admin"));
@@ -22,8 +23,8 @@ export function ensureTable() {
       courier_charge REAL NOT NULL DEFAULT 0,
       return_charge REAL NOT NULL DEFAULT 0,
       notes TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes'))
+      created_at TEXT NOT NULL DEFAULT (shop_now()),
+      updated_at TEXT NOT NULL DEFAULT (shop_now())
     );
     CREATE TABLE IF NOT EXISTS courier_settlements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,7 +32,7 @@ export function ensureTable() {
       week_start TEXT NOT NULL,
       week_end TEXT NOT NULL,
       amount_received REAL NOT NULL,
-      received_date TEXT NOT NULL DEFAULT (date('now', '+330 minutes')),
+      received_date TEXT NOT NULL DEFAULT (shop_today()),
       notes TEXT
     );
   `);
@@ -70,7 +71,7 @@ export function ensureTable() {
       balance_after REAL NOT NULL,
       staff_id INTEGER,
       staff_name TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes'))
+      created_at TEXT NOT NULL DEFAULT (shop_now())
     );
   `);
 }
@@ -146,7 +147,7 @@ export function applyReturnCharge(delivery: {
      ON CONFLICT(delivery_id) DO UPDATE SET
        return_charge = CASE WHEN courier_reconciliations.charge_confirmed = 1 AND courier_reconciliations.return_charge > 0
                             THEN courier_reconciliations.return_charge ELSE excluded.return_charge END,
-       updated_at = datetime('now', '+330 minutes')`
+       updated_at = shop_now()`
   ).run(delivery.id, delivery.delivery_partner, delivery.cod_amount, charge, charge, charge);
 }
 
@@ -174,7 +175,7 @@ export function addPickupCharge(
      VALUES (?, ?, ?, ?, ?)`
   ).run(delivery.id, delivery.delivery_partner, delivery.cod_amount, estimate, estimate);
   db.prepare(
-    `UPDATE courier_reconciliations SET return_charge = return_charge + ?, updated_at = datetime('now', '+330 minutes') WHERE delivery_id = ?`
+    `UPDATE courier_reconciliations SET return_charge = return_charge + ?, updated_at = shop_now() WHERE delivery_id = ?`
   ).run(amount, delivery.id);
 }
 
@@ -293,7 +294,7 @@ courierReconciliationRouter.get("/payments", asyncHandler(async (_req, res) => {
 courierReconciliationRouter.post("/orders/confirm", asyncHandler(async (req, res) => {
   ensureTable();
   const data = z.object({ ids: z.array(z.number().int().positive()).min(1).max(500) }).parse(req.body);
-  const confirm = db.prepare(`UPDATE courier_reconciliations SET charge_confirmed = 1, updated_at = datetime('now', '+330 minutes') WHERE id = ? AND charge_confirmed = 0`);
+  const confirm = db.prepare(`UPDATE courier_reconciliations SET charge_confirmed = 1, updated_at = shop_now() WHERE id = ? AND charge_confirmed = 0`);
   const changed = db.transaction(() => data.ids.reduce((n, id) => n + confirm.run(id).changes, 0))();
   if (changed > 0) {
     logAudit(req.user!, "courier_charge_edit", "courier_reconciliation", null, `Confirmed ${changed} courier charge${changed === 1 ? "" : "s"} as correct`);
@@ -317,7 +318,7 @@ courierReconciliationRouter.post("/orders/:id", asyncHandler(async (req, res) =>
   // Saving a charge — even unchanged — means someone has looked at it.
   db.prepare(
     `UPDATE courier_reconciliations
-     SET courier_charge = ?, return_charge = ?, actual_weight_kg = ?, notes = ?, charge_confirmed = 1, updated_at = datetime('now', '+330 minutes')
+     SET courier_charge = ?, return_charge = ?, actual_weight_kg = ?, notes = ?, charge_confirmed = 1, updated_at = shop_now()
      WHERE id = ?`
   ).run(
     data.courier_charge,
@@ -327,8 +328,8 @@ courierReconciliationRouter.post("/orders/:id", asyncHandler(async (req, res) =>
     req.params.id
   );
   const invoice = (db.prepare(`SELECT sales.invoice FROM deliveries JOIN sales ON sales.id = deliveries.sale_id WHERE deliveries.id = ?`).get(existing.delivery_id) as { invoice: string } | undefined)?.invoice ?? `delivery ${existing.delivery_id}`;
-  const parts = [`charge Rs. ${existing.courier_charge.toLocaleString()} → Rs. ${data.courier_charge.toLocaleString()}`];
-  if (data.return_charge !== undefined && data.return_charge !== existing.return_charge) parts.push(`return charge Rs. ${existing.return_charge.toLocaleString()} → Rs. ${data.return_charge.toLocaleString()}`);
+  const parts = [`charge ${cur()}${existing.courier_charge.toLocaleString()} → ${cur()}${data.courier_charge.toLocaleString()}`];
+  if (data.return_charge !== undefined && data.return_charge !== existing.return_charge) parts.push(`return charge ${cur()}${existing.return_charge.toLocaleString()} → ${cur()}${data.return_charge.toLocaleString()}`);
   if (data.actual_weight_kg !== undefined && data.actual_weight_kg !== existing.actual_weight_kg) parts.push(`actual weight ${data.actual_weight_kg ?? "cleared"}${data.actual_weight_kg ? " kg" : ""}`);
   logAudit(req.user!, "courier_charge_edit", "courier_reconciliation", existing.id, `${invoice} (${existing.courier_partner}): ${parts.join(", ")}${data.notes?.trim() ? ` — ${data.notes.trim()}` : ""}`);
   res.json(db.prepare(`SELECT * FROM courier_reconciliations WHERE id = ?`).get(req.params.id));
@@ -373,8 +374,8 @@ courierReconciliationRouter.post("/adjustments", asyncHandler(async (req, res) =
   const result = db
     .prepare(`INSERT INTO courier_adjustments (courier_partner, amount, reason, balance_before, balance_after, staff_id, staff_name) VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run(data.courier_partner, amount, data.reason, current, after, req.user!.id, req.user!.name ?? req.user!.username);
-  const fmt = (n: number) => (n >= 0 ? `Rs. ${n.toLocaleString()} due` : `Rs. ${(-n).toLocaleString()} credit`);
-  logAudit(req.user!, "courier_balance_adjust", "courier_adjustment", Number(result.lastInsertRowid), `${partner.name}: balance ${fmt(current)} → ${fmt(after)} (${amount > 0 ? "+" : "−"}Rs. ${Math.abs(amount).toLocaleString()}) — ${data.reason}`);
+  const fmt = (n: number) => (n >= 0 ? `${cur()}${n.toLocaleString()} due` : `${cur()}${(-n).toLocaleString()} credit`);
+  logAudit(req.user!, "courier_balance_adjust", "courier_adjustment", Number(result.lastInsertRowid), `${partner.name}: balance ${fmt(current)} → ${fmt(after)} (${amount > 0 ? "+" : "−"}${cur()}${Math.abs(amount).toLocaleString()}) — ${data.reason}`);
   res.status(201).json(db.prepare(`SELECT * FROM courier_adjustments WHERE id = ?`).get(result.lastInsertRowid));
 }));
 
@@ -385,7 +386,7 @@ courierReconciliationRouter.delete("/adjustments/:id", asyncHandler(async (req, 
   const row = db.prepare(`SELECT * FROM courier_adjustments WHERE id = ?`).get(req.params.id) as any;
   if (!row) throw new ApiError(404, "Adjustment not found");
   db.prepare(`DELETE FROM courier_adjustments WHERE id = ?`).run(req.params.id);
-  logAudit(req.user!, "courier_balance_adjust_undo", "courier_adjustment", row.id, `${getPartner(row.courier_partner)?.name ?? row.courier_partner}: undid a ${row.amount > 0 ? "+" : "−"}Rs. ${Math.abs(row.amount).toLocaleString()} correction ("${row.reason}")`);
+  logAudit(req.user!, "courier_balance_adjust_undo", "courier_adjustment", row.id, `${getPartner(row.courier_partner)?.name ?? row.courier_partner}: undid a ${row.amount > 0 ? "+" : "−"}${cur()}${Math.abs(row.amount).toLocaleString()} correction ("${row.reason}")`);
   res.json({ ok: true });
 }));
 
@@ -410,7 +411,7 @@ courierReconciliationRouter.post("/settlements", asyncHandler(async (req, res) =
   const runTransaction = db.transaction(() => {
     const result = db
       .prepare(
-        `INSERT INTO courier_settlements (courier_partner, week_start, week_end, amount_received, received_date, notes) VALUES (?, ?, ?, ?, COALESCE(?, date('now', '+330 minutes')), ?)`
+        `INSERT INTO courier_settlements (courier_partner, week_start, week_end, amount_received, received_date, notes) VALUES (?, ?, ?, ?, COALESCE(?, shop_today()), ?)`
       )
       .run(data.courier_partner, data.week_start, data.week_end, data.amount_received, data.received_date ?? null, data.notes ?? null);
 

@@ -2,11 +2,11 @@
 # Installs Kash on this Mac — or updates it. Running it again on a Mac that already has Kash is the update: the program is replaced,
 # the shop's data and settings are not touched (and a copy of the data is kept first).
 #
-#   ./install.sh                     normal install / update (asks two questions the first time)
+#   ./install.sh                     normal install / update (asks a few questions the first time)
 #   ./install.sh --no-service        install but don't set it to start at sign-in (run it yourself:  ~/Kash/kash run)
 #   ./install.sh --no-open           don't open the browser at the end
 #   ./install.sh --port 4100         use this port the first time (default 4000, or the next free one)
-#   ./install.sh --name "Full Name" --username owner     skip the first-login questions
+#   ./install.sh --shop "Shop name" --country "Sri Lanka" --name "Full Name" --username owner     skip the first-time questions
 #   KASH_HOME=/some/folder ./install.sh                  install somewhere other than ~/Kash
 #
 # Plain bash and the system's own tools: a Mac whose PATH has odd tools in it (XAMPP and the like) can't break this.
@@ -29,6 +29,8 @@ while [ $# -gt 0 ]; do
     --no-service) WANT_SERVICE=0 ;;
     --no-open) WANT_OPEN=0 ;;
     --port) shift; WANT_PORT="${1:-}" ;;
+    --shop) shift; SETUP_ARGS+=(--shop "${1:-}") ;;
+    --country) shift; SETUP_ARGS+=(--country "${1:-}") ;;
     --name) shift; SETUP_ARGS+=(--name "${1:-}") ;;
     --username) shift; SETUP_ARGS+=(--username "${1:-}") ;;
     -h|--help) /usr/bin/sed -n '2,13p' "${BASH_SOURCE[0]}" | /usr/bin/sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -132,6 +134,13 @@ setting() {
   done < "$KASH_HOME/kash.env" 2>/dev/null
 }
 port_free() { ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+# This Mac's time zone as a name like Asia/Colombo (what /etc/localtime points at), UTC if it can't be found.
+detect_timezone() {
+  local link
+  link="$(readlink /etc/localtime 2>/dev/null)"
+  case "$link" in */zoneinfo/*) printf '%s' "${link##*/zoneinfo/}"; return ;; esac
+  printf 'UTC'
+}
 
 if [ ! -f "$KASH_HOME/kash.env" ]; then
   step "Writing your settings"
@@ -150,6 +159,10 @@ if [ ! -f "$KASH_HOME/kash.env" ]; then
 
 # The port people connect to: http://this-mac.local:$PORT
 PORT=$PORT
+
+# The shop's time zone — every date and time in Kash (receipts, reports, "today") is in this zone, daylight saving included.
+# Found from this Mac. A name like Asia/Colombo, Europe/London or America/New_York.
+TIMEZONE=$(detect_timezone)
 
 # Where the shop's data lives, and where a safety copy is saved every day (the newest 30 days are kept).
 DATA_DIR=$KASH_HOME/data
@@ -256,6 +269,7 @@ if grep -q "Temporary password" "$FIRST_LOGIN_FILE" 2>/dev/null; then
   say "  You'll choose your own password straight after."
 fi
 say ""
+say "  Time zone:             $(setting TIMEZONE)   (in $KASH_HOME/kash.env if it isn't right)"
 say "  Daily backups:         $(setting BACKUP_DIR)"
 say "  Your data:             $(setting DATA_DIR)"
 say "  Look after it with:    $KASH_HOME/kash help"

@@ -8,6 +8,7 @@ import { PageHeader, Card, Input, Label, FormGroup, ErrorText, SuccessText, Butt
 import { CityPicker } from "../components/CityPicker";
 import SupplierPaymentsPage from "./SupplierPaymentsPage";
 import { useSortableData } from "../lib/useSortableData";
+import { cur } from "../lib/shop";
 
 type SupplierSortKey = "priority" | "code" | "name" | "phone" | "city" | "balance";
 
@@ -194,7 +195,7 @@ export default function SuppliersPage() {
         <>
           <p className="text-xs text-gray-500 mb-3">
             {owingCount > 0
-              ? `${owingCount} supplier${owingCount === 1 ? "" : "s"} awaiting payment — Rs. ${totalOwed.toLocaleString()} total`
+              ? `${owingCount} supplier${owingCount === 1 ? "" : "s"} awaiting payment — ${cur()}${totalOwed.toLocaleString()} total`
               : "All suppliers settled"}
           </p>
 
@@ -230,7 +231,7 @@ export default function SuppliersPage() {
                       <Td>{s.phone ?? "—"}</Td>
                       <Td>{s.city ?? "—"}</Td>
                       <Td align="right" className={owes ? "font-medium" : "text-gray-500"}>
-                        {owes ? `Rs. ${s.balance_owed.toLocaleString()}` : "Settled"}
+                        {owes ? `${cur()}${s.balance_owed.toLocaleString()}` : "Settled"}
                       </Td>
                       <Td className="w-8">
                         <ChevronRight size={14} className="text-gray-300" />
@@ -260,7 +261,7 @@ export default function SuppliersPage() {
                     <ChevronRight size={16} className="mt-0.5 flex-shrink-0 text-gray-300" />
                   </div>
                   <RowCardStats>
-                    <RowCardStat label="Balance owed" value={owes ? `Rs. ${s.balance_owed.toLocaleString()}` : <span className="font-normal text-gray-500">Settled</span>} />
+                    <RowCardStat label="Balance owed" value={owes ? `${cur()}${s.balance_owed.toLocaleString()}` : <span className="font-normal text-gray-500">Settled</span>} />
                   </RowCardStats>
                 </RowCard>
               );

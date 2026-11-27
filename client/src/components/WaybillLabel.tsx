@@ -1,6 +1,6 @@
 import { forwardRef } from "react";
-import { NAME_LOGO_PNG_BASE64, NAME_LOGO_ASPECT_RATIO } from "../lib/logoAsset";
 import { labelCityLine } from "../lib/address";
+import { code, shop, shopName } from "../lib/shop";
 
 export interface WaybillLabelData {
   shopCode: string;
@@ -130,7 +130,7 @@ export const WaybillLabel = forwardRef<
             {data.paymentType === "COD" && data.codAmount > 0 && (
               <div style={{ background: "black", color: "white", padding: "0px 10px", textAlign: "center", display: "flex", flexDirection: "row", justifyContent: "center" }}>
                 <strong style={{ fontSize: "1.3rem", lineHeight: 1.2 }}>{Math.round(data.codAmount).toLocaleString("en-US")}</strong>
-                <span style={{ fontSize: "0.97rem", marginLeft: 4 }}>LKR</span>
+                <span style={{ fontSize: "0.97rem", marginLeft: 4 }}>{code()}</span>
               </div>
             )}
           </div>
@@ -176,7 +176,7 @@ export const WaybillLabel = forwardRef<
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", width: "100%", marginTop: 3 }}>
             <div style={{ maxWidth: "64%", fontSize: "0.85rem", lineHeight: 1.25, fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif' }}>
-              <span style={{ fontSize: "1.07rem", fontWeight: 500 }}>{data.returnBusinessName || "M&M Clothing"}</span>
+              <span style={{ fontSize: "1.07rem", fontWeight: 500 }}>{data.returnBusinessName || shopName()}</span>
               <br />
               {data.returnAddressLines.filter(Boolean).map((line, i) => (
                 <span key={i}>
@@ -188,11 +188,13 @@ export const WaybillLabel = forwardRef<
               {data.returnPhone && <br />}
               {data.returnWebsite}
             </div>
-            <img
-              src={NAME_LOGO_PNG_BASE64}
-              alt="M&M Clothing"
-              style={{ width: 125, height: 125 / NAME_LOGO_ASPECT_RATIO, objectFit: "contain", flexShrink: 0 }}
-            />
+            {shop().logo && (
+              <img
+                src={shop().logo!.data_url}
+                alt={shopName()}
+                style={{ width: "auto", height: "auto", maxWidth: 125, maxHeight: 42, objectFit: "contain", flexShrink: 0 }}
+              />
+            )}
           </div>
         </div>
       </div>

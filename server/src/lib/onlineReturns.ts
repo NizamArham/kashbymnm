@@ -41,7 +41,7 @@ db.exec(`
     pickup_booked INTEGER NOT NULL DEFAULT 0,
     note TEXT,
     requested_by INTEGER REFERENCES users(id),
-    created_at TEXT NOT NULL DEFAULT (datetime('now', '+330 minutes')),
+    created_at TEXT NOT NULL DEFAULT (shop_now()),
     closed_at TEXT
   );
   CREATE TABLE IF NOT EXISTS online_return_items (

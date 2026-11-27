@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api, ApiRequestError } from "../lib/api";
 import { Button, ErrorText, FormGroup, Input, Label, Modal, MoneyInput } from "./ui";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 
 const QUICK_REASONS = ["Paid extra on delivery", "Goodwill", "Price difference"];
 
@@ -65,12 +66,12 @@ export default function StoreCreditGrantModal({
     >
       {error && <ErrorText>{error}</ErrorText>}
       <FormGroup>
-        <Label>Amount (Rs.)</Label>
+        <Label>Amount ({sym()})</Label>
         <MoneyInput value={amount} onChange={setAmount} placeholder="e.g. 50" autoFocus />
       </FormGroup>
       <FormGroup>
         <Label>Why? (required)</Label>
-        <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. paid Rs. 3,500 on a Rs. 3,450 order (Dropp)" />
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`e.g. paid ${cur()}3,500 on a ${cur()}3,450 order (Dropp)`} />
         <div className="mt-2 flex flex-wrap gap-1.5">
           {QUICK_REASONS.map((r) => (
             <button

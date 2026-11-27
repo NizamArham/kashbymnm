@@ -14,6 +14,7 @@ import { itemInActivePickup, listPickups } from "../lib/onlineReturns";
 import { holdEndOf } from "../lib/stockHolds";
 import { refundEventByKey } from "../lib/refunds";
 import { oneTimeAccountInput, bankNoteOf, accountText } from "../lib/bankDetails";
+import { cur } from "../lib/shopSettings";
 
 export const returnsRouter = Router();
 
@@ -506,14 +507,14 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
           saleItem.customer_id,
           creditAmount,
           returnId,
-          `Credit from return on invoice ${saleItem.invoice}${pickupDeduction > 0 ? ` (less Rs. ${pickupDeduction.toLocaleString()} delivery charge share)` : ""} — expires in ${expiryDays} days`,
+          `Credit from return on invoice ${saleItem.invoice}${pickupDeduction > 0 ? ` (less ${cur()}${pickupDeduction.toLocaleString()} delivery charge share)` : ""} — expires in ${expiryDays} days`,
           expiresAt
         );
       }
     }
 
     db.prepare(
-      `UPDATE return_requests SET status = 'approved', decided_by = ?, decided_at = datetime('now', '+330 minutes'), decision_reason = ?, return_id = ?
+      `UPDATE return_requests SET status = 'approved', decided_by = ?, decided_at = shop_now(), decision_reason = ?, return_id = ?
        WHERE id = ?`
     ).run(user.id, data.decision_reason ?? null, returnId, requestId);
 
@@ -529,10 +530,10 @@ export function approveReturnRequest(requestId: number | string, user: AuthUser,
     Number(requestId),
     `${opts?.auto ? "Auto-approved (recorded by admin)" : "Approved"} return on invoice ${saleItem.invoice} — ${
       parcelNeverCollected ? "parcel never collected, nothing paid: written off, no store credit" : request.resolution.replace(/_/g, " ")
-    }${refund_amount > 0 ? ` (Rs. ${refund_amount.toLocaleString()} ${opts?.deferPayout ? "refund due" : "refunded"})` : ""}${
-      ledgerWriteOff > 0 && !parcelNeverCollected ? ` — Rs. ${ledgerWriteOff.toLocaleString()} taken off what the customer owes` : ""
+    }${refund_amount > 0 ? ` (${cur()}${refund_amount.toLocaleString()} ${opts?.deferPayout ? "refund due" : "refunded"})` : ""}${
+      ledgerWriteOff > 0 && !parcelNeverCollected ? ` — ${cur()}${ledgerWriteOff.toLocaleString()} taken off what the customer owes` : ""
     }${
-      pickupDeduction > 0 ? ` — Rs. ${pickupDeduction.toLocaleString()} held back for the delivery charge` : ""
+      pickupDeduction > 0 ? ` — ${cur()}${pickupDeduction.toLocaleString()} held back for the delivery charge` : ""
     }`
   );
 
@@ -566,7 +567,7 @@ returnsRouter.put(
     if (request.status !== "pending") throw new ApiError(409, `This request has already been ${request.status}.`);
 
     db.prepare(
-      `UPDATE return_requests SET status = 'declined', decided_by = ?, decided_at = datetime('now', '+330 minutes'), decision_reason = ? WHERE id = ?`
+      `UPDATE return_requests SET status = 'declined', decided_by = ?, decided_at = shop_now(), decision_reason = ? WHERE id = ?`
     ).run(actorOf(req).id, data.decision_reason, req.params.id);
 
     logAudit(

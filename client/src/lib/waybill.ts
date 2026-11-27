@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import { Delivery } from "./types";
 import { previewPdf } from "./pdfPreview";
+import { cur, shopName } from "./shop";
 
 // Standard shipping-waybill layout: sender/receiver blocks, a large
 // waybill number, package/item summary, and a signature line. This is a
@@ -16,7 +17,7 @@ export function generateWaybillPdf(delivery: Delivery): jsPDF {
   // Header
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text("M&M Clothing", marginX, y);
+  doc.text(shopName(), marginX, y);
   doc.setFontSize(9);
   doc.setTextColor(120);
   doc.text("Waybill", pageWidth - marginX, y, { align: "right" });
@@ -90,7 +91,7 @@ export function generateWaybillPdf(delivery: Delivery): jsPDF {
   doc.setTextColor(60);
   doc.text(`${items.length} item type(s), ${totalQty} piece(s) total`, marginX, y);
   y += 5;
-  doc.text(`Declared value: Rs. ${(delivery.sale_total ?? 0).toLocaleString()}`, marginX, y);
+  doc.text(`Declared value: ${cur()}${(delivery.sale_total ?? 0).toLocaleString()}`, marginX, y);
   y += 5;
   if (delivery.courier_name) {
     doc.text(`Courier: ${delivery.courier_name}`, marginX, y);

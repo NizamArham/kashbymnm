@@ -1,4 +1,5 @@
 import { whatsappNumber } from "./phone";
+import { cur, shopName } from "./shop";
 
 // A WhatsApp chat link with the message already typed in — opens WhatsApp
 // (web or app) addressed to the customer, ready to press send. Sri Lankan
@@ -15,9 +16,9 @@ export function loyaltyPointsMessage(name: string, points: number): string {
   const balance = Math.max(0, points);
   const detail =
     balance >= REDEEM_FROM
-      ? `That's worth Rs. ${balance.toLocaleString()} in store credit (1 point = Rs. 1) — you can redeem it whenever you like.`
+      ? `That's worth ${cur()}${balance.toLocaleString()} in store credit (1 point = ${cur()}1) — you can redeem it whenever you like.`
       : balance > 0
-      ? `Points can be redeemed for store credit (1 point = Rs. 1) once you reach ${REDEEM_FROM} — just ${(REDEEM_FROM - balance).toLocaleString()} to go.`
-      : "You earn 1 point for every Rs. 100 you spend, and they can be redeemed for store credit.";
-  return `Hi ${name}, you currently have ${balance.toLocaleString()} loyalty point${balance === 1 ? "" : "s"} with M&M Clothing. ${detail} Thank you for shopping with us!`;
+      ? `Points can be redeemed for store credit (1 point = ${cur()}1) once you reach ${REDEEM_FROM} — just ${(REDEEM_FROM - balance).toLocaleString()} to go.`
+      : `You earn 1 point for every ${cur()}100 you spend, and they can be redeemed for store credit.`;
+  return `Hi ${name}, you currently have ${balance.toLocaleString()} loyalty point${balance === 1 ? "" : "s"} with ${shopName()}. ${detail} Thank you for shopping with us!`;
 }

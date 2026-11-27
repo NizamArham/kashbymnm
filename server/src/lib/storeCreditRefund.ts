@@ -1,6 +1,7 @@
 import { db } from "../db/connection";
 import { ApiError } from "./errors";
 import { nextTransactionCode } from "./codes";
+import { cur } from "./shopSettings";
 
 // Store credit a customer can still spend: every entry except grants past their
 // expiry (money already spent always counts) — the same rule as their balance.
@@ -8,7 +9,7 @@ export function usableStoreCredit(customerId: number): number {
   const row = db
     .prepare(
       `SELECT COALESCE(SUM(amount), 0) AS total FROM store_credit_transactions
-       WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+330 minutes') OR amount < 0)`
+       WHERE customer_id = ? AND (expires_at IS NULL OR expires_at > shop_now() OR amount < 0)`
     )
     .get(customerId) as { total: number };
   return row.total;
@@ -31,7 +32,7 @@ export function refundStoreCredit(opts: {
   if (!(amount > 0)) throw new ApiError(400, "Enter an amount to refund.");
   const available = usableStoreCredit(opts.customerId);
   if (amount > available + 0.009) {
-    throw new ApiError(409, `This customer only has Rs. ${Math.max(0, available).toLocaleString()} of store credit to refund.`);
+    throw new ApiError(409, `This customer only has ${cur()}${Math.max(0, available).toLocaleString()} of store credit to refund.`);
   }
   const transaction_code = nextTransactionCode();
   const accountNote = opts.account ? ` — ${opts.account.bank_name} ${opts.account.account_number}` : "";

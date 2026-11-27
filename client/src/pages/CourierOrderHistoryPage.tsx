@@ -7,8 +7,9 @@ import CourierChargeModal from "../components/CourierChargeModal";
 import { useDeliveryPartners, partnerLabel as labelFor } from "../lib/delivery";
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { Card, Button, DateRangePicker, EmptyState, ErrorText, HelpHint, PageHeader, Table, Td, Th, RefLink } from "../components/ui";
+import { cur, shopName } from "../lib/shop";
 
-const money = (value: number) => `Rs. ${value.toLocaleString()}`;
+const money = (value: number) => `${cur()}${value.toLocaleString()}`;
 
 function todayIso(): string {
   const d = new Date();
@@ -87,7 +88,7 @@ export default function CourierOrderHistoryPage() {
 
     const rangeLabel = rangeLabelFor(orderDateStart, orderDateEnd);
     downloadTabularReport({
-      headerLabel: `M&M Clothing — ${partnerLabel} Settlement Report`,
+      headerLabel: `${shopName()} — ${partnerLabel} Settlement Report`,
       headerFields: [
         { label: "Report", value: `Courier Settlement — ${partnerLabel}` },
         { label: "Courier", value: partnerLabel },

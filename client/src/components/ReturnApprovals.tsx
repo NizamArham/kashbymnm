@@ -9,8 +9,9 @@ import ReturnRequestPanel, { NoReturnsWarning } from "./ReturnRequestPanel";
 import { shareSummary } from "./ReturnsOnTheWay";
 import { Badge, Card, EmptyState, EmptyActions, RefLink } from "./ui";
 import { formatDate, formatDateTime } from "../lib/dates";
+import { cur } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const variant = (size: string | null, color: string | null) => [size, color].filter(Boolean).join(" / ");
 const nameOf = (i: { title: string | null; size: string | null; color: string | null }) =>
   `${i.title ?? "Item"}${variant(i.size, i.color) ? ` · ${variant(i.size, i.color)}` : ""}`;

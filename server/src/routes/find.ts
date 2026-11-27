@@ -7,6 +7,7 @@ import { SALE_EXCHANGE_FLAGS_SQL } from "../lib/exchanges";
 import { transactionContext } from "../lib/transactionDetail";
 import { toPayFor } from "../lib/supplierOwing";
 import { CALC_SUBQUERY, searchCustomersForCashier } from "./customers";
+import { cur } from "../lib/shopSettings";
 
 export const findRouter = Router();
 
@@ -261,7 +262,7 @@ findRouter.get(
       type: "coupon",
       id: r.id,
       title: r.code,
-      subtitle: r.discount_type === "percent" ? `${r.discount_value}% off` : `Rs. ${r.discount_value.toLocaleString()} off`,
+      subtitle: r.discount_type === "percent" ? `${r.discount_value}% off` : `${cur()}${r.discount_value.toLocaleString()} off`,
       route: "/promotions",
     }));
 
@@ -277,7 +278,7 @@ findRouter.get(
       type: "gift_voucher",
       id: r.id,
       title: r.code,
-      subtitle: r.activated_at ? `Rs. ${r.remaining_value.toLocaleString()} left` : "Not yet sold",
+      subtitle: r.activated_at ? `${cur()}${r.remaining_value.toLocaleString()} left` : "Not yet sold",
       route: "/promotions",
     }));
 

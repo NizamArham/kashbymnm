@@ -9,6 +9,7 @@ import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { PageHeader, Card, Table, Th, Td, EmptyState, ErrorText, DateRangePicker, Button, RefLink } from "../components/ui";
 import ChequePreviewModal from "../components/ChequePreviewModal";
 import { formatDate } from "../lib/dates";
+import { cur, shopName } from "../lib/shop";
 
 interface LedgerEntry {
   date: string;
@@ -148,7 +149,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
 
   function formatEntryAmount(entry: LedgerEntry): string {
     if (entry.effect === 0) return "—";
-    return `${entry.type === "purchase" ? "+" : "-"}Rs. ${entry.amount.toLocaleString()}`;
+    return `${entry.type === "purchase" ? "+" : "-"}${cur()}${entry.amount.toLocaleString()}`;
   }
 
   // PDF export — exactly what's on screen right now (the active date
@@ -156,7 +157,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
   function downloadPdf() {
     if (!supplier) return;
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Supplier Statement",
+      headerLabel: `${shopName()} — Supplier Statement`,
       headerFields: [
         { label: "Report", value: "Supplier Statement" },
         // Deliberately no phone number here — a supplier statement is
@@ -180,12 +181,12 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
             entry.date.slice(0, 10),
             entry.label.length > 62 ? entry.label.slice(0, 59) + "..." : entry.label,
             formatEntryAmount(entry),
-            `Rs. ${entry.running_balance.toLocaleString()}`,
+            `${cur()}${entry.running_balance.toLocaleString()}`,
           ],
           styles: [undefined, undefined, { color: isPositive ? 20 : entry.effect < 0 ? 0 : 150 }, undefined],
         };
       }),
-      summaryLines: [{ text: `Current balance owed: Rs. ${finalBalance.toLocaleString()}`, bold: true }],
+      summaryLines: [{ text: `Current balance owed: ${cur()}${finalBalance.toLocaleString()}`, bold: true }],
       filename: buildReportFilename("Supplier Statement", `${supplier.supplier_code}-${toISODate(new Date())}`),
     });
   }
@@ -251,7 +252,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
           title={supplier ? `${supplier.name}'s payment history` : "Payment history"}
           subtitle={
             supplier
-              ? `${filteredEntries.length} of ${allEntries.length} record${allEntries.length === 1 ? "" : "s"} shown · Rs. ${finalBalance.toLocaleString()} currently owed`
+              ? `${filteredEntries.length} of ${allEntries.length} record${allEntries.length === 1 ? "" : "s"} shown · ${cur()}${finalBalance.toLocaleString()} currently owed`
               : undefined
           }
           action={downloadButton}
@@ -312,7 +313,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
                       )}
                     </Td>
                     <Td align="right" className={`font-medium ${typeTone(entry.type)}`}>{formatEntryAmount(entry)}</Td>
-                    <Td align="right">Rs. {entry.running_balance.toLocaleString()}</Td>
+                    <Td align="right">{cur()}{entry.running_balance.toLocaleString()}</Td>
                   </tr>
                 );
               })}
@@ -325,7 +326,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
         <ChequePreviewModal
           cheque={chequePreview.cheque}
           supplierName={supplier.name}
-          businessName={businessInfo?.business_name || "M&M Clothing"}
+          businessName={businessInfo?.business_name || shopName()}
           onClose={() => setChequePreview(null)}
         />
       )}

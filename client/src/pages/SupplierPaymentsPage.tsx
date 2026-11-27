@@ -18,6 +18,7 @@ import { Card, Input, Label, FormGroup, ErrorText, SuccessText, Button, Table, T
 import { formatDate, formatDateTime } from "../lib/dates";
 import { BankDetails, oneTimeBody } from "../components/AddBankAccountForm";
 import BankDetailsSlide from "../components/BankDetailsSlide";
+import { cur, sym, shopName } from "../lib/shop";
 
 export default function SupplierPaymentsPage() {
   const navigate = useNavigate();
@@ -156,7 +157,7 @@ export default function SupplierPaymentsPage() {
       const rangeLabel = rangeLabelFor(dateStart || null, dateEnd || null);
 
       downloadTabularReport({
-        headerLabel: "M&M Clothing — Supplier Payments Report",
+        headerLabel: `${shopName()} — Supplier Payments Report`,
         headerFields: [
           { label: "Report", value: "Supplier Payments" },
           { label: "Period", value: rangeLabel },
@@ -174,7 +175,7 @@ export default function SupplierPaymentsPage() {
           cells: [
             p.payment_date.slice(0, 16).replace("T", " "),
             p.supplier_name,
-            `Rs. ${p.amount.toLocaleString()}`,
+            `${cur()}${p.amount.toLocaleString()}`,
             p.method ? p.method.replace("_", " ") : "—",
             p.notes ?? "—",
           ],
@@ -184,7 +185,7 @@ export default function SupplierPaymentsPage() {
           : undefined,
         totalSummary: {
           label: "Total paid in this range",
-          amount: `Rs. ${totalPaid.toLocaleString()}`,
+          amount: `${cur()}${totalPaid.toLocaleString()}`,
         },
         filename: buildReportFilename("Supplier Payments", `${dateStart || "all"}-to-${dateEnd || "now"}`),
       });
@@ -334,7 +335,7 @@ export default function SupplierPaymentsPage() {
             })),
         });
         setFormSuccess(
-          `${chequeList.length} cheque(s) recorded — the supplier's balance is reduced by Rs. ${chequeListTotal.toLocaleString()} now; the Cash Book updates as each one clears.`
+          `${chequeList.length} cheque(s) recorded — the supplier's balance is reduced by ${cur()}${chequeListTotal.toLocaleString()} now; the Cash Book updates as each one clears.`
         );
         setSupplierId("");
         setPurchaseId("");
@@ -369,7 +370,7 @@ export default function SupplierPaymentsPage() {
         .filter((p) => pickedPurchases.includes(p.id))
         .reduce((sum, p) => sum + (p.to_pay ?? Math.max(0, p.total_cost - p.amount_paid)), 0);
       if (amt > stillToPay + 0.009) {
-        setFormError(`That's more than the Rs. ${stillToPay.toLocaleString()} still to pay on the bills you ticked — lower the amount or tick more bills.`);
+        setFormError(`That's more than the ${cur()}${stillToPay.toLocaleString()} still to pay on the bills you ticked — lower the amount or tick more bills.`);
         return;
       }
     }
@@ -516,7 +517,7 @@ export default function SupplierPaymentsPage() {
                   makeDefault={supplierBankAccounts.length === 0}
                   who="supplier"
                   what="payment"
-                  summary={{ name: suppliers.find((s) => String(s.id) === supplierId)?.name ?? "", lines: [`Paying Rs. ${(parseFloat(amount) || 0).toLocaleString()}`, "By bank transfer"] }}
+                  summary={{ name: suppliers.find((s) => String(s.id) === supplierId)?.name ?? "", lines: [`Paying ${cur()}${(parseFloat(amount) || 0).toLocaleString()}`, "By bank transfer"] }}
                   onUseOnce={(details) => {
                     setOneTimeAccount(details);
                     setSelectedBankAccountId("once");
@@ -553,9 +554,9 @@ export default function SupplierPaymentsPage() {
                       return (
                         <p className="text-sm text-gray-600 -mt-1">
                           {owedNow > 0 ? (
-                            <>You owe {suppliers.find((s) => String(s.id) === supplierId)?.name} <span className="font-semibold text-gray-900">Rs. {owedNow.toLocaleString()}</span> in all.</>
+                            <>You owe {suppliers.find((s) => String(s.id) === supplierId)?.name} <span className="font-semibold text-gray-900">{cur()}{owedNow.toLocaleString()}</span> in all.</>
                           ) : owedNow < 0 ? (
-                            <>You've paid {suppliers.find((s) => String(s.id) === supplierId)?.name} <span className="font-semibold text-gray-900">Rs. {(-owedNow).toLocaleString()}</span> ahead.</>
+                            <>You've paid {suppliers.find((s) => String(s.id) === supplierId)?.name} <span className="font-semibold text-gray-900">{cur()}{(-owedNow).toLocaleString()}</span> ahead.</>
                           ) : (
                             <>Nothing owed to {suppliers.find((s) => String(s.id) === supplierId)?.name} right now.</>
                           )}
@@ -609,12 +610,12 @@ export default function SupplierPaymentsPage() {
                                     </span>
                                     <span className="block text-xs text-gray-500">
                                       {p.amount_paid > 0
-                                        ? `Part paid · Rs. ${p.amount_paid.toLocaleString()} of Rs. ${p.total_cost.toLocaleString()} paid`
-                                        : `Unpaid · Rs. ${p.total_cost.toLocaleString()}`}
-                                      {leftOn(p) < ownLeft(p) && ` · Rs. ${(ownLeft(p) - leftOn(p)).toLocaleString()} already covered by payments on other bills`}
+                                        ? `Part paid · ${cur()}${p.amount_paid.toLocaleString()} of ${cur()}${p.total_cost.toLocaleString()} paid`
+                                        : `Unpaid · ${cur()}${p.total_cost.toLocaleString()}`}
+                                      {leftOn(p) < ownLeft(p) && ` · ${cur()}${(ownLeft(p) - leftOn(p)).toLocaleString()} already covered by payments on other bills`}
                                     </span>
                                   </span>
-                                  <span className="text-sm font-medium text-gray-900 tabular-nums flex-shrink-0">Rs. {leftOn(p).toLocaleString()}</span>
+                                  <span className="text-sm font-medium text-gray-900 tabular-nums flex-shrink-0">{cur()}{leftOn(p).toLocaleString()}</span>
                                 </label>
                               );
                             })}
@@ -625,7 +626,7 @@ export default function SupplierPaymentsPage() {
 
                     {method !== "cheque" ? (
                       <div>
-                        <Label>Amount (Rs.)</Label>
+                        <Label>Amount ({sym()})</Label>
                         <MoneyInput
                           bare
                           value={amount}
@@ -839,20 +840,20 @@ export default function SupplierPaymentsPage() {
                               <p className="text-sm font-medium text-gray-900">{sel?.name}</p>
                               {owedNow != null && (
                                 <p className="text-xs text-gray-500 mt-1">
-                                  Owed now <span className="font-medium text-gray-700">Rs. {Math.max(0, owedNow).toLocaleString()}</span>
+                                  Owed now <span className="font-medium text-gray-700">{cur()}{Math.max(0, owedNow).toLocaleString()}</span>
                                 </p>
                               )}
                               <p className="text-xs text-gray-500 mt-1">
-                                Paying <span className="font-medium text-gray-700">Rs. {displayAmount.toLocaleString()}</span>
+                                Paying <span className="font-medium text-gray-700">{cur()}{displayAmount.toLocaleString()}</span>
                               </p>
                               {after != null && displayAmount > 0 && (
                                 <p className="text-xs text-gray-500 mt-1">
                                   {after > 0 ? (
-                                    <>Still owed after <span className="font-medium text-gray-700">Rs. {after.toLocaleString()}</span></>
+                                    <>Still owed after <span className="font-medium text-gray-700">{cur()}{after.toLocaleString()}</span></>
                                   ) : after === 0 ? (
                                     <span className="font-medium text-gray-700">Settled after this payment</span>
                                   ) : (
-                                    <>Paid ahead by <span className="font-medium text-gray-700">Rs. {(-after).toLocaleString()}</span></>
+                                    <>Paid ahead by <span className="font-medium text-gray-700">{cur()}{(-after).toLocaleString()}</span></>
                                   )}
                                 </p>
                               )}
@@ -896,7 +897,7 @@ export default function SupplierPaymentsPage() {
                           ))}
                           <div className="flex justify-between text-sm font-medium px-1 pt-1">
                             <span>Total</span>
-                            <span>Rs. {chequeListTotal.toLocaleString()}</span>
+                            <span>{cur()}{chequeListTotal.toLocaleString()}</span>
                           </div>
                         </div>
                       </div>
@@ -969,7 +970,7 @@ export default function SupplierPaymentsPage() {
                       <tr key={p.id}>
                         <Td>{formatDateTime(p.payment_date)}</Td>
                         <Td>{p.supplier_name}</Td>
-                        <Td align="right">Rs. {p.amount.toLocaleString()}</Td>
+                        <Td align="right">{cur()}{p.amount.toLocaleString()}</Td>
                         <Td className="capitalize">{p.method?.replace("_", " ") ?? "—"}</Td>
                         <Td>{p.notes ?? "—"}</Td>
                       </tr>

@@ -5,8 +5,9 @@ import { useDeliveryPartners, partnerLabel } from "../lib/delivery";
 import { addDaysIso, todayIso } from "../lib/dates";
 import { Button, DatePicker, Dropdown, ErrorText, FormGroup, HelpHint, Input, Label, Modal, TabToggle, MoneyInput } from "./ui";
 import { useToast } from "./Feedback";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 type ReceivedAs = "" | "cash" | "bank_transfer";
 
@@ -135,7 +136,7 @@ export default function CourierSettlementModal({
             </FormGroup>
           </div>
           <FormGroup>
-            <Label>Amount received (Rs.)</Label>
+            <Label>Amount received ({sym()})</Label>
             <MoneyInput autoFocus value={amount} onChange={setAmount} placeholder="0" className="text-right" />
           </FormGroup>
           <FormGroup>

@@ -1,22 +1,29 @@
-// Phone numbers are saved in one of two shapes, so every existing Sri Lankan
-// record keeps working exactly as it is:
-//   Sri Lanka      — the 9 digits without the leading 0, e.g. 701290648
-//   anywhere else  — "+" and the full international number, e.g. +447911123456
-// (WhatsApp, couriers and the receipts all read these two shapes.)
+import { shop } from "./shop";
+
+// Phone numbers are saved in one of two shapes, so every existing record keeps working exactly as it is:
+//   the shop's own country — the digits without the leading 0 and without the country code, e.g. 701290648 (Sri Lanka)
+//   anywhere else          — "+" and the full international number, e.g. +447911123456
+// (WhatsApp, couriers and the receipts all read these two shapes.) Which country is "the shop's own" is Settings → Country and currency.
 
 export interface Country {
   code: string; // dialling code, no "+"
   name: string;
 }
 
-export const DEFAULT_COUNTRY = "94";
 export const OTHER_COUNTRY = "other";
 
-// Sri Lanka first (it's the default), then the places customers and family
-// abroad are most likely to be calling from. "Other" covers anything else —
-// the full number, country code included, is typed in.
+// The shop's own country code, without the "+" ("94"). Called when needed, since it is only known once the shop's settings have loaded.
+export const homeCode = (): string => shop().dial_code.replace(/\D/g, "") || "94";
+
+// Every country the pickers know, in no particular order — countryList() puts the shop's own first. "Other" covers anything else: the
+// full number, country code included, is typed in.
 export const COUNTRIES: Country[] = [
   { code: "94", name: "Sri Lanka" },
+  { code: "977", name: "Nepal" },
+  { code: "353", name: "Ireland" },
+  { code: "254", name: "Kenya" },
+  { code: "234", name: "Nigeria" },
+  { code: "27", name: "South Africa" },
   { code: "91", name: "India" },
   { code: "960", name: "Maldives" },
   { code: "971", name: "United Arab Emirates" },
@@ -39,6 +46,12 @@ export const COUNTRIES: Country[] = [
   { code: "81", name: "Japan" },
 ];
 
+// The shop's own country first, then the rest as listed.
+export function countryList(): Country[] {
+  const home = COUNTRIES.find((c) => c.code === homeCode());
+  return home ? [home, ...COUNTRIES.filter((c) => c !== home)] : COUNTRIES;
+}
+
 const SRI_LANKA_DIGITS = 9;
 const MAX_INTERNATIONAL_DIGITS = 15; // the international standard, country code included
 
@@ -52,7 +65,7 @@ export interface ParsedPhone {
 // 9 digits, and a pasted 94-prefixed Sri Lankan number loses the 94.
 export function cleanNational(code: string, digits: string): string {
   let d = digits.replace(/\D/g, "").replace(/^0+/, "");
-  if (code === DEFAULT_COUNTRY) {
+  if (code === "94") {
     if (d.length === 11 && d.startsWith("94")) d = d.slice(2);
     return d.slice(0, SRI_LANKA_DIGITS);
   }
@@ -67,7 +80,7 @@ function countryOf(internationalDigits: string): Country | undefined {
 // Reads a saved or typed number back into country + digits. Anything with a
 // "+" (or 00) in front is international; anything else is taken to be a
 // number in `fallbackCode`'s country, as typed.
-export function parsePhone(raw: string | null | undefined, fallbackCode: string = DEFAULT_COUNTRY): ParsedPhone {
+export function parsePhone(raw: string | null | undefined, fallbackCode: string = homeCode()): ParsedPhone {
   const text = (raw ?? "").trim();
   const digits = text.replace(/\D/g, "");
   if (!digits) return { code: fallbackCode, national: "" };
@@ -84,7 +97,7 @@ export function parsePhone(raw: string | null | undefined, fallbackCode: string 
 // The saved form of a country + digits ("" while no digits are typed yet).
 export function buildPhone(code: string, national: string): string {
   if (!national) return "";
-  if (code === DEFAULT_COUNTRY) return national;
+  if (code === homeCode()) return national;
   return code === OTHER_COUNTRY ? `+${national}` : `+${code}${national}`;
 }
 
@@ -99,7 +112,7 @@ export function normalizePhone(raw: string | null | undefined): string {
 export function phoneError(raw: string | null | undefined): string | null {
   const { code, national } = parsePhone(raw);
   if (!national) return null;
-  if (code === DEFAULT_COUNTRY) {
+  if (code === "94") {
     return national.length === SRI_LANKA_DIGITS
       ? null
       : `A Sri Lankan number is 9 digits without the leading 0 (like 701290648) — this has ${national.length}.`;
@@ -109,11 +122,11 @@ export function phoneError(raw: string | null | undefined): string | null {
 }
 
 // What goes after wa.me/ — the full international number, digits only.
-// Saved Sri Lankan numbers get 94 put in front; international ones already
-// carry their code.
+// Saved numbers of the shop's own country get its code put in front;
+// international ones already carry theirs.
 export function whatsappNumber(stored: string): string {
   const text = stored.trim();
   const digits = text.replace(/\D/g, "");
   if (text.startsWith("+")) return digits;
-  return `94${digits.replace(/^0/, "")}`;
+  return `${homeCode()}${digits.replace(/^0/, "")}`;
 }

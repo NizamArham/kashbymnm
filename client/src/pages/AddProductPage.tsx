@@ -20,6 +20,7 @@ import {
   HelpHint,
   MoneyInput,
 } from "../components/ui";
+import { cur, sym } from "../lib/shop";
 
 interface VariantRow {
   size: string;
@@ -508,14 +509,14 @@ export default function AddProductPage() {
               <div className="grid grid-cols-2 gap-3">
                 <FormGroup>
                   <Label>
-                    Cost price for this batch (Rs.)
+                    Cost price for this batch ({sym()})
                     {mode === "existing" && <HelpHint text="Can differ from this product's previous cost." />}
                   </Label>
                   <MoneyInput value={form.cost_price} onChange={(v) => update("cost_price", v)} />
                 </FormGroup>
                 <FormGroup>
                   <Label>
-                    Selling price for this batch (Rs.)
+                    Selling price for this batch ({sym()})
                     {mode === "existing" && <HelpHint text="Older stock keeps its own price; only new units use this one." />}
                   </Label>
                   <MoneyInput value={form.selling_price} onChange={(v) => update("selling_price", v)} />
@@ -570,7 +571,7 @@ export default function AddProductPage() {
                       placeholder="— Not linked to a pending purchase —"
                       options={openLines.map(({ purchase, line }) => ({
                         value: String(line.id),
-                        label: `${purchase.purchase_code} — ${line.description} (${line.quantity} pcs @ Rs. ${line.unit_cost.toLocaleString()})`,
+                        label: `${purchase.purchase_code} — ${line.description} (${line.quantity} pcs @ ${cur()}${line.unit_cost.toLocaleString()})`,
                       }))}
                     />
                   </div>
@@ -969,7 +970,7 @@ export default function AddProductPage() {
                   <div className="flex justify-between">
                     <span className="text-sm text-gray-500">Cost value</span>
                     <span className="text-sm font-medium text-gray-700">
-                      Rs. {(totalUnits * parseFloat(form.cost_price)).toLocaleString()}
+                      {cur()}{(totalUnits * parseFloat(form.cost_price)).toLocaleString()}
                     </span>
                   </div>
                 )}
@@ -977,7 +978,7 @@ export default function AddProductPage() {
                   <div className="flex justify-between">
                     <span className="text-sm text-gray-500">Retail value</span>
                     <span className="text-sm font-medium text-green-600">
-                      Rs. {(totalUnits * parseFloat(form.selling_price)).toLocaleString()}
+                      {cur()}{(totalUnits * parseFloat(form.selling_price)).toLocaleString()}
                     </span>
                   </div>
                 )}

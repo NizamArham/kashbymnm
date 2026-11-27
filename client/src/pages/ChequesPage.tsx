@@ -10,6 +10,7 @@ import { PageHeader, Card, Table, Th, Td, SortHeader, Button, EmptyState, ErrorT
 import { useSortableData } from "../lib/useSortableData";
 import { useConfirm } from "../components/Feedback";
 import { formatDate } from "../lib/dates";
+import { cur, sym, shopName } from "../lib/shop";
 
 interface ChequeRow {
   id: number;
@@ -451,7 +452,7 @@ export default function ChequesPage() {
 
   async function handleDeleteCheque(id: number, isIssued: boolean) {
     const brief = chequeBrief(id, isIssued);
-    const what = brief ? `Cheque ${brief.number} (Rs. ${brief.amount.toLocaleString()}, ${brief.partyLabel.toLowerCase()} ${brief.party})` : "This cheque";
+    const what = brief ? `Cheque ${brief.number} (${cur()}${brief.amount.toLocaleString()}, ${brief.partyLabel.toLowerCase()} ${brief.party})` : "This cheque";
     if (!(await confirmDialog({ title: "Delete this cheque?", message: `${what} will be deleted. This can't be undone.`, confirmLabel: "Delete", danger: true }))) return;
     setActionError(null);
     setDeletingId(id);
@@ -477,7 +478,7 @@ export default function ChequesPage() {
     if (activeTab === "issued") {
       const total = sortedIssuedCheques.reduce((sum, c) => sum + c.amount, 0);
       downloadTabularReport({
-        headerLabel: "M&M Clothing — Cheque Register",
+        headerLabel: `${shopName()} — Cheque Register`,
         headerFields: [
           { label: "Report", value: `Cheques Written by Me${reportScope}` },
           { label: "Cheque date", value: reportPeriod },
@@ -493,11 +494,11 @@ export default function ChequesPage() {
           { label: "To supplier", width: 105 },
         ],
         rows: sortedIssuedCheques.map((c) => ({
-          cells: [c.cheque_date.slice(0, 10), c.cheque_number, c.bank_name, c.date_issued.slice(0, 10), `Rs. ${c.amount.toLocaleString()}`, c.supplier_name],
+          cells: [c.cheque_date.slice(0, 10), c.cheque_number, c.bank_name, c.date_issued.slice(0, 10), `${cur()}${c.amount.toLocaleString()}`, c.supplier_name],
         })),
         totalSummary: {
           label: "Total",
-          amount: `Rs. ${total.toLocaleString()}`,
+          amount: `${cur()}${total.toLocaleString()}`,
           note: `${sortedIssuedCheques.length} cheque${sortedIssuedCheques.length !== 1 ? "s" : ""}`,
         },
         filename: buildReportFilename("Cheques Written By Me", new Date().toISOString().slice(0, 10)),
@@ -505,7 +506,7 @@ export default function ChequesPage() {
     } else {
       const total = sortedCheques.reduce((sum, c) => sum + c.amount, 0);
       downloadTabularReport({
-        headerLabel: "M&M Clothing — Cheque Register",
+        headerLabel: `${shopName()} — Cheque Register`,
         headerFields: [
           { label: "Report", value: `Cheques — ${tabLabel[activeTab]}${reportScope}` },
           { label: "Cheque date", value: reportPeriod },
@@ -521,11 +522,11 @@ export default function ChequesPage() {
           { label: "From", width: 105 },
         ],
         rows: sortedCheques.map((c) => ({
-          cells: [c.cheque_date.slice(0, 10), c.cheque_number, c.bank_name, c.date_received.slice(0, 10), `Rs. ${c.amount.toLocaleString()}`, `${c.customer_name} (${c.customer_code})`],
+          cells: [c.cheque_date.slice(0, 10), c.cheque_number, c.bank_name, c.date_received.slice(0, 10), `${cur()}${c.amount.toLocaleString()}`, `${c.customer_name} (${c.customer_code})`],
         })),
         totalSummary: {
           label: "Total",
-          amount: `Rs. ${total.toLocaleString()}`,
+          amount: `${cur()}${total.toLocaleString()}`,
           note: `${sortedCheques.length} cheque${sortedCheques.length !== 1 ? "s" : ""}`,
         },
         filename: buildReportFilename(`Cheques ${tabLabel[activeTab]}`, new Date().toISOString().slice(0, 10)),
@@ -603,7 +604,7 @@ export default function ChequesPage() {
         {!loading && (
           <span className="ml-auto text-xs text-gray-500 tabular-nums">
             {(activeTab === "issued" ? sortedIssuedCheques : sortedCheques).length} cheque
-            {(activeTab === "issued" ? sortedIssuedCheques : sortedCheques).length !== 1 ? "s" : ""} · Rs.{" "}
+            {(activeTab === "issued" ? sortedIssuedCheques : sortedCheques).length !== 1 ? "s" : ""} · {sym()}{" "}
             {(activeTab === "issued" ? sortedIssuedCheques : sortedCheques).reduce((sum, c) => sum + c.amount, 0).toLocaleString()}
             <span className="text-gray-400"> · by cheque date</span>
           </span>
@@ -647,7 +648,7 @@ export default function ChequesPage() {
                     <Td>{c.cheque_number}</Td>
                     <Td>{c.bank_name}</Td>
                     <Td>{formatDate(c.date_issued)}</Td>
-                    <Td align="right">Rs. {c.amount.toLocaleString()}</Td>
+                    <Td align="right">{cur()}{c.amount.toLocaleString()}</Td>
                     <Td>{c.supplier_name}</Td>
                     <Td>
                       <Badge label={c.status} tone={statusTone(c.status)} />
@@ -726,7 +727,7 @@ export default function ChequesPage() {
                   <Td>{c.cheque_number}</Td>
                   <Td>{c.bank_name}</Td>
                   <Td>{formatDate(c.date_received)}</Td>
-                  <Td align="right">Rs. {c.amount.toLocaleString()}</Td>
+                  <Td align="right">{cur()}{c.amount.toLocaleString()}</Td>
                   <Td>
                     {c.customer_name} ({c.customer_code})
                     {c.account_holder_name && c.account_holder_name.trim().toLowerCase() !== c.customer_name.trim().toLowerCase() && (
@@ -787,7 +788,7 @@ export default function ChequesPage() {
         <ChequePreviewModal
           cheque={preview.cheque}
           supplierName={preview.supplierName}
-          businessName={businessInfo?.business_name || "M&M Clothing"}
+          businessName={businessInfo?.business_name || shopName()}
           onClose={() => setPreview(null)}
         />
       )}
@@ -919,7 +920,7 @@ export default function ChequesPage() {
               </div>
               <div className="grid grid-cols-2 gap-x-3">
                 <FormGroup>
-                  <Label>Amount (Rs.)</Label>
+                  <Label>Amount ({sym()})</Label>
                   <MoneyInput value={issueAmount} onChange={setIssueAmount} />
                 </FormGroup>
                 <FormGroup>
@@ -984,7 +985,7 @@ export default function ChequesPage() {
                 <Input value={editBankName} onChange={(e) => setEditBankName(e.target.value)} />
               </FormGroup>
               <FormGroup>
-                <Label>Amount (Rs.)</Label>
+                <Label>Amount ({sym()})</Label>
                 <MoneyInput value={editAmount} onChange={setEditAmount} />
               </FormGroup>
               <FormGroup>
@@ -1006,7 +1007,7 @@ function ChequeSummaryBox({ cheque }: { cheque: ChequeBrief | null }) {
         <p className="text-sm font-medium text-gray-900">
           Cheque {cheque.number} <span className="font-normal text-gray-500">· {cheque.bank}</span>
         </p>
-        <p className="text-sm font-semibold text-gray-900">Rs. {cheque.amount.toLocaleString()}</p>
+        <p className="text-sm font-semibold text-gray-900">{cur()}{cheque.amount.toLocaleString()}</p>
       </div>
       <p className="mt-0.5 text-xs text-gray-500">
         {cheque.partyLabel} {cheque.party} · dated {formatDate(cheque.date)}

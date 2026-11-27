@@ -14,8 +14,9 @@ import { Button, Dropdown, ErrorText, FormGroup, Input, Label, Modal, MoneyInput
 import { ArrowLeft } from "lucide-react";
 import { BankDetails, oneTimeBody } from "./AddBankAccountForm";
 import BankDetailsSlide from "./BankDetailsSlide";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const variant = (size: string | null, color: string | null) => [size, color].filter(Boolean).join(" / ");
 const itemName = (i: ReturnPickupItem) => `${i.title ?? "Item"}${variant(i.size, i.color) ? ` · ${variant(i.size, i.color)}` : ""}`;
 
@@ -164,7 +165,7 @@ export function CourierReceivedModal({ pickup, onClose, onDone }: { pickup: Retu
           <ServicePicker partnerCode={service.partnerCode} serviceName={service.serviceName} onChange={setService} />
           <TrackingFields tracking={tracking} onTracking={setTracking} noTracking={noTracking} onNoTracking={setNoTracking} noTrackingLabel="It came without a tracking number" />
           <FormGroup>
-            <Label>What we paid for the parcel (Rs.)</Label>
+            <Label>What we paid for the parcel ({sym()})</Label>
             <MoneyInput placeholder="0 if the customer paid" value={paid} onChange={setPaid} />
             <p className="mt-1 text-xs text-gray-500">Who finally bears it is decided in the inspection report.</p>
           </FormGroup>
@@ -349,7 +350,7 @@ export function InspectionReportModal({ pickup, onClose, onDone }: { pickup: Ret
           </FormGroup>
 
           <FormGroup>
-            <Label>Proposed {creditNoun} (Rs.)</Label>
+            <Label>Proposed {creditNoun} ({sym()})</Label>
             <MoneyInput value={proposed ?? String(estimate)} onChange={setProposed} disabled={takenBack.length === 0 || (known && backable <= 0.009)} aria-label="Proposed amount" />
             <p className="mt-1 text-xs text-gray-500">
               Items {money(itemsTotal)}

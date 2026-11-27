@@ -73,7 +73,7 @@ shrinkageRouter.get(
     const months = db
       .prepare(
         `WITH RECURSIVE m(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM m WHERE n < 5)
-         SELECT strftime('%Y-%m', date('now', '+330 minutes', 'start of month', '-' || (5 - n) || ' months')) AS month FROM m`
+         SELECT strftime('%Y-%m', date(shop_today(), 'start of month', '-' || (5 - n) || ' months')) AS month FROM m`
       )
       .all() as { month: string }[];
     const monthRows = db

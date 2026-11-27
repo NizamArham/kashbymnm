@@ -37,6 +37,7 @@ import { manualItemsRouter } from "./routes/manualItems";
 import { startCourierSync } from "./lib/courierSync";
 import { startAutoBackup } from "./lib/autoBackup";
 import { serveClient } from "./lib/staticApp";
+import { brandingRouter } from "./routes/branding";
 import { APP_VERSION } from "./lib/version";
 
 const app = express();
@@ -84,7 +85,8 @@ app.use(
 // Only the shop's own app (and addresses listed in ALLOWED_ORIGINS) may use the system from a web page — see lib/security.ts.
 app.use(corsMiddleware);
 app.use(blockForeignWebsites);
-app.use(express.json());
+// Large enough for the shop's logo picture (a few hundred KB); everything else sent is tiny.
+app.use(express.json({ limit: "1mb" }));
 
 
 
@@ -95,6 +97,8 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", version: APP_VERSION, time: new Date().toISOString() });
 });
 
+// The one thing shown before signing in: the shop's name (see routes/branding.ts).
+app.use("/api/branding", brandingRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/business-info", businessInfoRouter);
 app.use("/api/app-settings", appSettingsRouter);
@@ -135,7 +139,7 @@ const servingApp = serveClient(app);
 app.use(errorHandler);
 
 app.listen(Number(PORT), HOST, () => {
-  console.log(`M&M Clothing server v${APP_VERSION} running at http://localhost:${PORT}${servingApp ? " (with the web app)" : ""}`);
+  console.log(`Kash server v${APP_VERSION} running at http://localhost:${PORT}${servingApp ? " (with the web app)" : ""}`);
   console.log(`Health check: http://localhost:${PORT}/api/health`);
   startCourierSync();
   startAutoBackup();

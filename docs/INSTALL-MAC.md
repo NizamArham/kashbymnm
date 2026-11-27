@@ -14,8 +14,9 @@ Kash runs on one Mac in the shop. The tills, phones and laptops on the same Wi-F
 2. Open the folder and double-click **Install Kash**.
    - If the Mac says it can't check the file ("unidentified developer"): right-click **Install Kash** → **Open** → **Open**. You only do this once.
    - Still blocked? Open Terminal and run `xattr -dr com.apple.quarantine ` followed by a space, then drag the folder into the Terminal window and press Return. Then double-click **Install Kash** again.
-3. It asks two things: **your name** and **a username**. Press Return to accept what's suggested.
+3. It asks four things: **your shop's name**, **which country the shop is in**, **your name** and **a username**. The country sets the money (£, $, Rs., AED…), the phone code and dates for your shop — and, for Sri Lanka, the usual couriers. Press Return to accept what's suggested.
 4. At the end it shows your **first sign-in** — a username and a temporary password. **Write them down.** Your browser opens; sign in, and choose your own password straight away.
+5. Open **Admin → General settings** and fill in your shop's address, phone and bank details, and **upload your logo**. Everything printed — receipts, slips, reports, waybills — uses these. Until a bank account is entered, none is printed.
 
 The installer puts everything in a `Kash` folder in your home folder, and sets Kash to **start by itself whenever you sign in to the Mac**.
 
@@ -43,6 +44,8 @@ Open Terminal and use the `kash` command in the Kash folder:
 | `~/Kash/kash unlock --all` | open logins locked for too many wrong passwords (an admin can also do this on the Staff page) |
 
 Settings are in `~/Kash/kash.env`. Change one, then `~/Kash/kash restart`.
+
+**Time zone.** Every date and time in Kash is in your shop's time zone, daylight saving included. The installer takes it from the Mac (`TIMEZONE=Europe/London` in `kash.env`); if it isn't right, change it there — a name like `Asia/Colombo`, `America/New_York` or `Australia/Sydney` — and restart. Country, currency and phone code are changed in the app (Admin → General settings → Country and currency).
 
 ## Backups
 

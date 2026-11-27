@@ -3,6 +3,7 @@ import { api, ApiRequestError } from "../lib/api";
 import { Modal, Button, ErrorText } from "./ui";
 import { useToast } from "./Feedback";
 import { useAdminApproval } from "./AdminApproval";
+import { cur } from "../lib/shop";
 
 // "Mark as paid / COD collected" — one step that records the money in the cash book and marks the order paid, for an order the
 // shop delivered itself (or an on-demand rider). Shared by Sale History and the invoice's own page.
@@ -66,7 +67,7 @@ export default function ConfirmCodModal({
       }
     >
       <p className="text-sm text-gray-600 mb-1">Invoice {sale.invoice}</p>
-      <p className="text-2xl font-semibold text-gray-900 mb-3">Rs. {(sale.total - sale.amount_paid).toLocaleString()}</p>
+      <p className="text-2xl font-semibold text-gray-900 mb-3">{cur()}{(sale.total - sale.amount_paid).toLocaleString()}</p>
       <div className="mb-4">
         <p className="text-xs font-medium text-gray-500 mb-1.5">How was it collected?</p>
         <div className="flex gap-2">

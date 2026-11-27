@@ -4,8 +4,9 @@ import { CourierReconciliationOrder } from "../lib/types";
 import { calculateDeliveryFee, partnerLabel, useDeliveryPartners } from "../lib/delivery";
 import { cleanDecimal } from "../lib/numberInput";
 import { Badge, Button, ErrorText, FormGroup, Input, Label, Modal } from "./ui";
+import { cur, sym } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${n.toLocaleString()}`;
+const money = (n: number) => `${cur()}${n.toLocaleString()}`;
 
 // Put the courier's REAL figures on one order. A charge starts as the tariff's
 // estimate for the weight entered at dispatch; the courier's own bill can come
@@ -113,7 +114,7 @@ export default function CourierChargeModal({
         </div>
 
         <FormGroup>
-          <Label>What the courier really charged (Rs.)</Label>
+          <Label>What the courier really charged ({sym()})</Label>
           <Input
             type="text"
             inputMode="decimal"
@@ -141,7 +142,7 @@ export default function CourierChargeModal({
 
         {showReturn && (
           <FormGroup>
-            <Label>Return-trip charge (Rs.)</Label>
+            <Label>Return-trip charge ({sym()})</Label>
             <Input type="text" inputMode="decimal" value={returnCharge} onChange={(e) => setReturnCharge(cleanDecimal(e.target.value))} className="text-right tabular-nums" />
           </FormGroup>
         )}

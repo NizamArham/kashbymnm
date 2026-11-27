@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import { PageHeader, TabToggle } from "../components/ui";
 import AttendanceDaily from "../components/AttendanceDaily";
 import AttendanceMonth from "../components/AttendanceMonth";
-import { todayInSriLanka } from "../lib/time";
+import { todayInShop } from "../lib/shop";
 
 type AttendanceTab = "day" | "month";
 
@@ -13,7 +13,7 @@ const isMonth = (v: string | null): v is string => !!v && /^\d{4}-(0[1-9]|1[0-2]
 // month's totals — which is what a month's pay is worked out from. The tab, day and month live in the address, so a link or a refresh keeps them.
 export default function AttendancePage() {
   const [params, setParams] = useSearchParams();
-  const today = todayInSriLanka();
+  const today = todayInShop();
   const tab: AttendanceTab = params.get("tab") === "month" ? "month" : "day";
   const date = isDate(params.get("date")) && params.get("date")! <= today ? params.get("date")! : today;
   const month = isMonth(params.get("month")) && params.get("month")! <= today.slice(0, 7) ? params.get("month")! : today.slice(0, 7);

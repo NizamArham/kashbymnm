@@ -6,6 +6,7 @@ import { api, ApiRequestError } from "../lib/api";
 import { Purchase } from "../lib/types";
 import { Card, Table, Th, Td, EmptyState, ErrorText, Badge, RowCard, RowCardStats, RowCardStat, RefLink } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
 const PAYMENT_WORD: Record<Purchase["payment_status"], string> = { paid: "Paid", partial: "Part paid", unpaid: "Unpaid" };
 
@@ -110,8 +111,8 @@ export default function SupplierPurchaseHistory({ supplierId }: { supplierId: nu
               </span>
             </div>
             <RowCardStats>
-              <RowCardStat label="Total cost" value={`Rs. ${p.total_cost.toLocaleString()}`} />
-              <RowCardStat label="Paid" value={`Rs. ${p.amount_paid.toLocaleString()}`} />
+              <RowCardStat label="Total cost" value={`${cur()}${p.total_cost.toLocaleString()}`} />
+              <RowCardStat label="Paid" value={`${cur()}${p.amount_paid.toLocaleString()}`} />
             </RowCardStats>
           </RowCard>
         ))}

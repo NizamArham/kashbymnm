@@ -23,6 +23,7 @@ import {
   RowCardStat,
   MoneyInput,
 } from "../components/ui";
+import { cur, sym, waybillPrefix } from "../lib/shop";
 
 type Kind = DeliveryPartnerInfo["kind"];
 
@@ -118,7 +119,7 @@ function PartnerFormModal({
         <FormGroup>
           <Label>
             Code
-            <HelpHint text="Short and permanent — it's stored on every delivery and used on the waybill (e.g. MNM X FDR). It can't be changed later." />
+            <HelpHint text={`Short and permanent — it's stored on every delivery and used on the waybill (e.g. ${waybillPrefix()} X FDR). It can't be changed later.`} />
           </Label>
           <Input
             value={code}
@@ -152,9 +153,9 @@ function PartnerFormModal({
       <FormGroup>
         <Label>
           Waybill shop code
-          <HelpHint text="Printed on the waybill label. Leave blank to use “MNM X” followed by the code." />
+          <HelpHint text={`Printed on the waybill label. Leave blank to use “${waybillPrefix()} X” followed by the code.`} />
         </Label>
-        <Input value={waybillCode} onChange={(e) => setWaybillCode(e.target.value)} placeholder={`MNM X ${code.trim().toUpperCase() || "CODE"}`} />
+        <Input value={waybillCode} onChange={(e) => setWaybillCode(e.target.value)} placeholder={`${waybillPrefix()} X ${code.trim().toUpperCase() || "CODE"}`} />
       </FormGroup>
 
       {kind === "courier" && (
@@ -179,11 +180,11 @@ function PartnerFormModal({
           </FormGroup>
           <div className="grid grid-cols-2 gap-4">
             <FormGroup>
-              <Label>First kg (Rs.)</Label>
+              <Label>First kg ({sym()})</Label>
               <MoneyInput value={baseFee} onChange={setBaseFee} />
             </FormGroup>
             <FormGroup>
-              <Label>Each extra kg (Rs.)</Label>
+              <Label>Each extra kg ({sym()})</Label>
               <MoneyInput value={extraKgFee} onChange={setExtraKgFee} />
             </FormGroup>
           </div>
@@ -206,7 +207,7 @@ function PartnerFormModal({
 function pricingText(p: DeliveryPartnerInfo): string {
   if (p.kind === "on_demand") return "Fare typed in per order";
   if (p.collects_cod === 0) return "Charge settled with the customer";
-  return `Rs. ${p.base_fee.toLocaleString()} first kg + Rs. ${p.extra_kg_fee.toLocaleString()}/extra kg`;
+  return `${cur()}${p.base_fee.toLocaleString()} first kg + ${cur()}${p.extra_kg_fee.toLocaleString()}/extra kg`;
 }
 
 export default function DeliveryPartnersPage() {

@@ -29,6 +29,7 @@ import {
   MoneyInput,
 } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { cur, sym } from "../lib/shop";
 
 // A login row, plus whether it is locked right now after too many wrong passwords (until when), from the server.
 type StaffRow = StaffMember & { locked_until?: string | null };
@@ -337,7 +338,7 @@ export default function StaffPage() {
                                     />
                                   </FormGroup>
                                   <FormGroup>
-                                    <Label>Salary (Rs.)</Label>
+                                    <Label>Salary ({sym()})</Label>
                                     <MoneyInput value={editForm.salary} onChange={(v) => setEditForm((f) => ({ ...f, salary: v }))} />
                                   </FormGroup>
                                 </div>
@@ -409,7 +410,7 @@ export default function StaffPage() {
                                 </div>
                                 <div>
                                   <p className="text-xs text-gray-500">Salary</p>
-                                  <p className="text-gray-900">{s.salary != null ? `Rs. ${s.salary.toLocaleString()}` : "—"}</p>
+                                  <p className="text-gray-900">{s.salary != null ? `${cur()}${s.salary.toLocaleString()}` : "—"}</p>
                                 </div>
                                 <div>
                                   <p className="text-xs text-gray-500">Bank</p>

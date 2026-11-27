@@ -14,8 +14,9 @@ import { Button, Card, EmptyState, ErrorText, Input, RefLink, TabToggle } from "
 import { PageLoader } from "./Loader";
 import { useConfirm } from "./Feedback";
 import { formatDate } from "../lib/dates";
+import { cur } from "../lib/shop";
 
-const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const money = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 
 type ListFilter = "recent" | "open" | "completed" | "cancelled" | "all";
 type RowGroup = "open" | "completed" | "cancelled";

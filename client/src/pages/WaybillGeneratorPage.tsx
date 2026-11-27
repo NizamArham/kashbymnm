@@ -15,6 +15,7 @@ import { useAuth } from "../context/AuthContext";
 import { findCustomers, CASHIER_SEARCH_MIN_CHARS } from "../lib/customerSearch";
 import { previewPdf } from "../lib/pdfPreview";
 import { useConfirm } from "../components/Feedback";
+import { code, shopFileTag, shopName } from "../lib/shop";
 
 function formatLabelDate(d: Date): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -73,10 +74,10 @@ export default function WaybillGeneratorPage() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [description, setDescription] = useState("");
 
-  const [returnBusinessName, setReturnBusinessName] = useState("M&M Clothing");
-  const [returnAddress, setReturnAddress] = useState("78/2 Anderson Rd, Dehiwala,\nSri Lanka.");
-  const [returnPhone, setReturnPhone] = useState("+94 70-5500174");
-  const [returnWebsite, setReturnWebsite] = useState("www.mnmclothing.lk");
+  const [returnBusinessName, setReturnBusinessName] = useState(shopName());
+  const [returnAddress, setReturnAddress] = useState("");
+  const [returnPhone, setReturnPhone] = useState("");
+  const [returnWebsite, setReturnWebsite] = useState("");
 
   const [stepError, setStepError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +328,7 @@ export default function WaybillGeneratorPage() {
     setProcessing(true);
     try {
       const pdf = generateWaybillLabelPdf(labelData);
-      previewPdf(pdf, `M&M_Waybill_${trackingNumber}.pdf`);
+      previewPdf(pdf, `${shopFileTag()}_Waybill_${trackingNumber}.pdf`);
     } catch {
       setError("Failed to generate the PDF — try again");
     } finally {
@@ -538,7 +539,7 @@ export default function WaybillGeneratorPage() {
                   />
                 </FormGroup>
                 <FormGroup>
-                  <Label>COD Amount (LKR)</Label>
+                  <Label>COD Amount ({code()})</Label>
                   <MoneyInput value={codAmount} onChange={setCodAmount} disabled={paymentType !== "COD"} />
                 </FormGroup>
               </div>

@@ -6,6 +6,7 @@ import { AttendanceStatus, MonthRegister, MonthRegisterRow } from "../lib/types"
 import { ATTENDANCE_STATUSES, daysText, monthLabel, shiftMonth, statusMeta } from "../lib/attendanceStatus";
 import { downloadTabularReport, buildReportFilename, todayLongDate } from "../lib/reportPdf";
 import { Button, Card, EmptyState, ErrorText } from "./ui";
+import { shopName } from "../lib/shop";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 const dayIso = (month: string, d: number) => `${month}-${String(d).padStart(2, "0")}`;
@@ -50,7 +51,7 @@ export default function AttendanceMonth({ month, onMonthChange, onOpenDay, today
       return c.kind === "mark" ? statusMeta(c.status).letter : c.kind === "missing" ? "·" : "";
     };
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Attendance Register",
+      headerLabel: `${shopName()} — Attendance Register`,
       headerFields: [
         { label: "Report", value: "Attendance Register" },
         { label: "Month", value: monthLabel(month) },

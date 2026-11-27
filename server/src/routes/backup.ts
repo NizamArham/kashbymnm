@@ -7,6 +7,8 @@ import { db } from "../db/connection";
 import { ApiError, asyncHandler } from "../lib/errors";
 import { requireAuth, requireRole } from "../lib/auth";
 import { backupStatus, runBackup } from "../lib/autoBackup";
+import { shopName } from "../lib/shopSettings";
+import {  } from "../lib/shopSettings";
 
 export const backupRouter = Router();
 
@@ -82,7 +84,7 @@ backupRouter.post(
       await transporter.sendMail({
         from: process.env.GMAIL_USER,
         to: recipients.join(", "),
-        subject: `Kash by M&M — Database backup, ${dateLabel}`,
+        subject: `${shopName() || "Kash"} — Database backup, ${dateLabel}`,
         text: `Attached is a full database backup taken on ${dateLabel}.\n\nThis file is your entire shop's data — keep it somewhere safe.`,
         attachments: [{ filename: fileName, path: tempPath }],
       });

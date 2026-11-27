@@ -6,6 +6,7 @@ import { PageHeader, Card, StatCard, Table, Th, Td, ErrorText, DateRangePicker, 
 import { RevenueProfitChart, RevenueProfitPoint } from "../components/RevenueChart";
 import { downloadTabularReport, buildReportFilename, todayLongDate, rangeLabelFor } from "../lib/reportPdf";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
+import { cur, shopName } from "../lib/shop";
 
 type RangeTab = "today" | "week" | "month" | "year";
 
@@ -214,7 +215,7 @@ export default function AnalyticsPage() {
   function downloadProductPdf() {
     if (!data) return;
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Product Margin Report",
+      headerLabel: `${shopName()} — Product Margin Report`,
       headerFields: [
         { label: "Period", value: rangeLabel },
         { label: "Generated", value: todayLongDate() },
@@ -237,16 +238,16 @@ export default function AnalyticsPage() {
           p.brand ?? "—",
           p.category ?? "—",
           String(p.units),
-          `Rs. ${p.revenue.toLocaleString()}`,
-          `Rs. ${p.cost.toLocaleString()}`,
-          `Rs. ${p.profit.toLocaleString()}`,
+          `${cur()}${p.revenue.toLocaleString()}`,
+          `${cur()}${p.cost.toLocaleString()}`,
+          `${cur()}${p.profit.toLocaleString()}`,
           `${p.margin_pct.toFixed(1)}%`,
         ],
       })),
       totalSummary: {
         label: "Total for this view",
-        amount: `Rs. ${data.totals.profit.toLocaleString()} profit`,
-        note: `Rs. ${data.totals.revenue.toLocaleString()} revenue · ${data.totals.margin_pct.toFixed(1)}% margin`,
+        amount: `${cur()}${data.totals.profit.toLocaleString()} profit`,
+        note: `${cur()}${data.totals.revenue.toLocaleString()} revenue · ${data.totals.margin_pct.toFixed(1)}% margin`,
       },
       filename: buildReportFilename("Product Margins", rangeLabel),
     });
@@ -311,21 +312,21 @@ export default function AnalyticsPage() {
             <div className="lg:col-span-3">
               <StatCard
                 label="Revenue"
-                value={`Rs. ${data.totals.revenue.toLocaleString()}`}
+                value={`${cur()}${data.totals.revenue.toLocaleString()}`}
                 deltaPct={deltaPct(data.totals.revenue, data.previous_totals.revenue)}
               />
             </div>
             <div className="lg:col-span-3">
               <StatCard
                 label="Profit"
-                value={`Rs. ${data.totals.profit.toLocaleString()}`}
+                value={`${cur()}${data.totals.profit.toLocaleString()}`}
                 deltaPct={deltaPct(data.totals.profit, data.previous_totals.profit)}
               />
             </div>
             <div className="lg:col-span-3">
               <StatCard
                 label="Avg order value"
-                value={`Rs. ${Math.round(data.totals.avg_order_value).toLocaleString()}`}
+                value={`${cur()}${Math.round(data.totals.avg_order_value).toLocaleString()}`}
                 deltaPct={deltaPct(data.totals.avg_order_value, data.previous_totals.avg_order_value)}
               />
             </div>
@@ -354,9 +355,9 @@ export default function AnalyticsPage() {
 
           {data.totals.returns_count > 0 && (
             <p className="-mt-2 mb-5 px-1 text-xs text-gray-500">
-              Sales Rs. {data.totals.gross_revenue.toLocaleString()} − Rs. {data.totals.returns_amount.toLocaleString()} returned or
+              Sales {cur()}{data.totals.gross_revenue.toLocaleString()} − {cur()}{data.totals.returns_amount.toLocaleString()} returned or
               exchanged for credit ({data.totals.returns_count} item{data.totals.returns_count === 1 ? "" : "s"}; a return counts on the
-              day it was processed, an exchange by delivery on the day its replacement order was made) = Rs. {data.totals.revenue.toLocaleString()} revenue.
+              day it was processed, an exchange by delivery on the day its replacement order was made) = {cur()}{data.totals.revenue.toLocaleString()} revenue.
             </p>
           )}
 
@@ -401,9 +402,9 @@ export default function AnalyticsPage() {
                         {p.category ?? "—"}
                       </Td>
                       <Td className="text-right">{p.units}</Td>
-                      <Td className="text-right">Rs. {p.revenue.toLocaleString()}</Td>
-                      <Td className="text-right text-gray-500">Rs. {p.cost.toLocaleString()}</Td>
-                      <Td className="text-right font-medium">Rs. {p.profit.toLocaleString()}</Td>
+                      <Td className="text-right">{cur()}{p.revenue.toLocaleString()}</Td>
+                      <Td className="text-right text-gray-500">{cur()}{p.cost.toLocaleString()}</Td>
+                      <Td className="text-right font-medium">{cur()}{p.profit.toLocaleString()}</Td>
                       <Td className={`text-right ${p.margin_pct <= 0 ? "text-red-500" : p.margin_pct < 15 ? "text-amber-600" : "text-gray-900"}`}>
                         {p.margin_pct.toFixed(1)}%
                       </Td>
@@ -439,9 +440,9 @@ export default function AnalyticsPage() {
                     <tr key={c.category} className="hover:bg-gray-50">
                       <Td className="font-medium">{c.category}</Td>
                       <Td className="text-right">{c.units}</Td>
-                      <Td className="text-right">Rs. {c.revenue.toLocaleString()}</Td>
-                      <Td className="text-right text-gray-500">Rs. {c.cost.toLocaleString()}</Td>
-                      <Td className="text-right font-medium">Rs. {c.profit.toLocaleString()}</Td>
+                      <Td className="text-right">{cur()}{c.revenue.toLocaleString()}</Td>
+                      <Td className="text-right text-gray-500">{cur()}{c.cost.toLocaleString()}</Td>
+                      <Td className="text-right font-medium">{cur()}{c.profit.toLocaleString()}</Td>
                       <Td className={`text-right ${c.margin_pct <= 0 ? "text-red-500" : c.margin_pct < 15 ? "text-amber-600" : "text-gray-900"}`}>
                         {c.margin_pct.toFixed(1)}%
                       </Td>

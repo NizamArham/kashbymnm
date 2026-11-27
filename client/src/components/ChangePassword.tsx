@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { ApiRequestError } from "../lib/api";
 import { Button, ErrorText, FormGroup, HelperText, Input, Label, Modal } from "./ui";
 import { useToast } from "./Feedback";
+import { PRODUCT } from "../lib/shop";
 
 // Changing your own password: the current one, the new one, the new one again. Used on the Profile page, and as the one screen a person
 // sees until they have chosen their own password (a new login, one an admin reset, or one that is too weak by today's rules).
@@ -97,7 +98,7 @@ export function ForcedPasswordScreen() {
         <div className="mb-6 flex items-center gap-2 text-black">
           <ShoppingBag size={22} />
           <span className="text-lg font-bold tracking-tight">
-            Kash <span className="text-xs font-light italic text-gray-500">by M&amp;M</span>
+            Kash <span className="text-xs font-light italic text-gray-500">by {PRODUCT.by}</span>
           </span>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-black">Choose your own password</h1>

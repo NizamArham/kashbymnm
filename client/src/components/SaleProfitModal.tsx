@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { Badge, Button, ErrorText, Modal } from "./ui";
+import { cur } from "../lib/shop";
 
 interface ProfitItem {
   title: string;
@@ -29,7 +30,7 @@ interface ProfitData {
   not_collected?: number;
 }
 
-const rs = (n: number) => `${n < 0 ? "−" : ""}Rs. ${Math.abs(Math.round(n * 100) / 100).toLocaleString()}`;
+const rs = (n: number) => `${n < 0 ? "−" : ""}${cur()}${Math.abs(Math.round(n * 100) / 100).toLocaleString()}`;
 const tone = (n: number) => (n < 0 ? "text-red-600" : n > 0 ? "text-green-700" : "text-gray-900");
 
 // A big (wholesale) bill is dozens of identical-looking pieces. They're added up per product

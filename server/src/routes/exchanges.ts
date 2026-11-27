@@ -10,6 +10,7 @@ import { refundStoreCredit } from "../lib/storeCreditRefund";
 import { approveReturnRequest } from "./returns";
 import { addPickupCharge } from "./courierReconciliation";
 import { oneTimeAccountInput, resolvePayoutAccount } from "../lib/bankDetails";
+import { cur } from "../lib/shopSettings";
 
 export const exchangesRouter = Router();
 
@@ -82,7 +83,7 @@ exchangesRouter.post(
       "store_credit_grant",
       "customer",
       sale.customer_id,
-      `Rs. ${amount.toLocaleString()} store credit given in advance on exchange ${sale.invoice} — the old items haven't arrived yet`
+      `${cur()}${amount.toLocaleString()} store credit given in advance on exchange ${sale.invoice} — the old items haven't arrived yet`
     );
     res.json(exchangeById(exchange.id));
   })
@@ -226,7 +227,7 @@ exchangesRouter.put(
         const first = items.find((i) => i.status === "received");
         db.prepare(
           `UPDATE online_exchanges
-           SET status = ?, item_condition = ?, return_id = ?, note = COALESCE(?, note), closed_at = datetime('now', '+330 minutes')
+           SET status = ?, item_condition = ?, return_id = ?, note = COALESCE(?, note), closed_at = shop_now()
            WHERE id = ?`
         ).run(anyReceived ? "received" : "not_returned", first?.item_condition ?? null, first?.return_id ?? null, data.note ?? null, exchange.id);
         if (!exchange.pickup_booked) {
@@ -247,7 +248,7 @@ exchangesRouter.put(
       "sale",
       sale.id,
       `${sale.invoice}: ${came} old item${came === 1 ? "" : "s"} collected${missing ? `, ${missing} not handed back` : ""}${
-        leftoverCredit > 0.009 ? `; Rs. ${Math.round(leftoverCredit).toLocaleString()} left over ${data.leftover?.mode === "refund" ? "refunded" : "kept as store credit"}` : ""
+        leftoverCredit > 0.009 ? `; ${cur()}${Math.round(leftoverCredit).toLocaleString()} left over ${data.leftover?.mode === "refund" ? "refunded" : "kept as store credit"}` : ""
       }${data.note ? ` — ${data.note}` : ""}`
     );
     res.json(exchangeById(exchange.id));

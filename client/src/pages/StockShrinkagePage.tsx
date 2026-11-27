@@ -3,7 +3,7 @@ import { Download, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, ApiRequestError } from "../lib/api";
 import { formatDate } from "../lib/dates";
-import { todayInSriLanka } from "../lib/time";
+import { todayInShop, cur, shopName } from "../lib/shop";
 import { downloadTabularReport, todayLongDate } from "../lib/reportPdf";
 import { Button, Card, DateRangePicker, Dropdown, EmptyState, ErrorText, PageHeader } from "../components/ui";
 import { PageLoader } from "../components/Loader";
@@ -22,7 +22,7 @@ interface Shrinkage {
   units: { id: number; sku: string; removed_at: string | null; product_title: string; size: string; color: string; reason: string; note: string | null; value: number; from_recount: boolean }[];
 }
 
-const rs = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
+const rs = (n: number) => `${cur()}${Math.round(n).toLocaleString()}`;
 const pieces = (n: number) => `${n} piece${n === 1 ? "" : "s"}`;
 const labelOf = (size: string, color: string) => [color, size].filter(Boolean).join(" · ") || "—";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -41,7 +41,7 @@ const PRESETS: { value: Preset; label: string }[] = [
 const pad = (n: number) => String(n).padStart(2, "0");
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
 function presetRange(p: Preset): { from: string | null; to: string | null } {
-  const today = todayInSriLanka();
+  const today = todayInShop();
   const y = Number(today.slice(0, 4));
   const m = Number(today.slice(5, 7));
   if (p === "all") return { from: null, to: null };
@@ -90,7 +90,7 @@ export default function StockShrinkagePage() {
   function downloadPdf() {
     if (!data) return;
     downloadTabularReport({
-      headerLabel: "M&M Clothing — Shrinkage Report",
+      headerLabel: `${shopName()} — Shrinkage Report`,
       headerFields: [
         { label: "Report", value: "Stock taken out without a sale" },
         { label: "Period", value: label },

@@ -23,7 +23,7 @@ import { db } from "../db/connection";
     AFTER UPDATE OF status ON inventory
     WHEN NEW.status IN ('damaged', 'lost', 'stolen', 'gifted', 'removed') AND OLD.status IN ('available', 'sold')
     BEGIN
-      UPDATE inventory SET removed_at = datetime('now', '+330 minutes') WHERE id = NEW.id;
+      UPDATE inventory SET removed_at = shop_now() WHERE id = NEW.id;
     END;
     CREATE TRIGGER IF NOT EXISTS trg_inventory_back_in_stock
     AFTER UPDATE OF status ON inventory

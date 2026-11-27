@@ -4,6 +4,8 @@ import { ShoppingBag, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { ApiRequestError } from "../lib/api";
 import { Input } from "../components/ui";
+import { loadBranding } from "../lib/shop";
+import { PRODUCT, shopName } from "../lib/shop";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -21,6 +23,11 @@ export default function LoginPage() {
   useEffect(() => {
     if (error) setErrorKey((k) => k + 1);
   }, [error]);
+
+  // the shop's own name, for the footer (and the browser tab)
+  useEffect(() => {
+    loadBranding();
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -88,7 +95,7 @@ export default function LoginPage() {
           <h1 className="text-xl lg:text-2xl font-bold tracking-tight flex items-baseline gap-2">
             Kash
             <span className="text-xs lg:text-sm italic font-light text-gray-400">
-              by M&amp;M
+              by {PRODUCT.by}
             </span>
           </h1>
         </div>
@@ -105,7 +112,7 @@ export default function LoginPage() {
 
         {/* Copyright */}
         <p className="text-xs text-white/30">
-          &copy; {new Date().getFullYear()} M&amp;M Clothing
+          &copy; {new Date().getFullYear()} {shopName()}
         </p>
       </div>
 
