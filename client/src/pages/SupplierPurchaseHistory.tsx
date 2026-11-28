@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ShoppingBag } from "lucide-react";
+import { Eye, FileText, Receipt, ShoppingBag } from "lucide-react";
 import { PageLoader } from "../components/Loader";
 import { api, ApiRequestError } from "../lib/api";
 import { Purchase } from "../lib/types";
-import { Card, Table, Th, Td, EmptyState, ErrorText, Badge, RowCard, RowCardStats, RowCardStat, RefLink } from "../components/ui";
+import { Card, Table, Th, Td, EmptyState, ErrorText, Badge, RowCard, RowCardStats, RowCardStat, RefLink, ActionMenu } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { printGoodsReceivedNote, printPurchaseStatement } from "../lib/purchaseSlips";
 import { cur } from "../lib/shop";
 
 const PAYMENT_WORD: Record<Purchase["payment_status"], string> = { paid: "Paid", partial: "Part paid", unpaid: "Unpaid" };
@@ -35,6 +36,16 @@ export default function SupplierPurchaseHistory({ supplierId }: { supplierId: nu
       cancelled = true;
     };
   }, [supplierId]);
+
+  // The "⋮" menu on a purchase: its statement (what was bought, what was paid and how, what is left — for sending to this supplier), its goods received
+  // note, or the purchase itself.
+  const openSlip = (print: (purchaseId: number) => Promise<void>, purchaseId: number) =>
+    print(purchaseId).catch((err) => setError(err instanceof ApiRequestError ? err.message : "Couldn't open that slip"));
+  const menuFor = (p: Purchase) => [
+    { label: "Purchase statement", icon: <Receipt size={14} />, onClick: () => openSlip(printPurchaseStatement, p.id) },
+    { label: "Goods received note", icon: <FileText size={14} />, onClick: () => openSlip(printGoodsReceivedNote, p.id) },
+    { label: "Open purchase", icon: <Eye size={14} />, onClick: () => navigate(`/purchases/${p.id}`) },
+  ];
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!purchases) return <PageLoader />;
@@ -67,6 +78,7 @@ export default function SupplierPurchaseHistory({ supplierId }: { supplierId: nu
               <Th align="right">Total cost</Th>
               <Th align="right">Paid</Th>
               <Th>Status</Th>
+              <Th></Th>
             </tr>
           </thead>
           <tbody>
@@ -84,6 +96,9 @@ export default function SupplierPurchaseHistory({ supplierId }: { supplierId: nu
                     <Badge label={PAYMENT_WORD[p.payment_status]} />
                     {p.fulfillment_status === "pending" && <Badge label="Not sorted yet" tone="outline" />}
                   </span>
+                </Td>
+                <Td className="text-right">
+                  <ActionMenu items={menuFor(p)} />
                 </Td>
               </tr>
             ))}
@@ -105,9 +120,12 @@ export default function SupplierPurchaseHistory({ supplierId }: { supplierId: nu
                   {p.description ? ` · ${p.description}` : ""}
                 </p>
               </div>
-              <span className="flex flex-shrink-0 flex-wrap justify-end gap-1.5">
-                <Badge label={PAYMENT_WORD[p.payment_status]} />
-                {p.fulfillment_status === "pending" && <Badge label="Not sorted yet" tone="outline" />}
+              <span className="flex flex-shrink-0 items-center justify-end gap-1.5">
+                <span className="flex flex-wrap justify-end gap-1.5">
+                  <Badge label={PAYMENT_WORD[p.payment_status]} />
+                  {p.fulfillment_status === "pending" && <Badge label="Not sorted yet" tone="outline" />}
+                </span>
+                <ActionMenu items={menuFor(p)} />
               </span>
             </div>
             <RowCardStats>

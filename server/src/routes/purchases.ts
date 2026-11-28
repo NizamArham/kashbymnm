@@ -636,6 +636,38 @@ purchasesRouter.get(
   })
 );
 
+// GET /api/purchases/returns/:id — one return in full, for its printed note: the supplier, the purchase it came off, and each piece or line sent back
+// with its name. (Admin only, like everything here.)
+purchasesRouter.get(
+  "/returns/:id",
+  asyncHandler(async (req, res) => {
+    const ret = db
+      .prepare(
+        `SELECT purchase_returns.*, suppliers.name AS supplier_name, suppliers.phone AS supplier_phone, suppliers.city AS supplier_city,
+                purchases.purchase_code
+         FROM purchase_returns
+         JOIN suppliers ON suppliers.id = purchase_returns.supplier_id
+         JOIN purchases ON purchases.id = purchase_returns.purchase_id
+         WHERE purchase_returns.id = ?`
+      )
+      .get(req.params.id) as any;
+    if (!ret) throw new ApiError(404, "Return not found");
+
+    const items = db
+      .prepare(
+        `SELECT i.quantity, i.unit_cost, l.description AS line_description, p.product_title, inv.size, inv.color
+         FROM purchase_return_items i
+         LEFT JOIN pending_purchase_lines l ON l.id = i.pending_line_id
+         LEFT JOIN inventory inv ON inv.id = i.inventory_id
+         LEFT JOIN products p ON p.id = inv.product_id
+         WHERE i.purchase_return_id = ? ORDER BY i.id`
+      )
+      .all(req.params.id);
+
+    res.json({ ...ret, return_code: `RET${String(ret.id).padStart(4, "0")}`, items });
+  })
+);
+
 // GET /api/purchases/:id/available-units — every AVAILABLE inventory
 // unit tied to a specific purchase (across all its fulfilled lines),
 // grouped implicitly by variant via the returned size/color fields — the
@@ -667,7 +699,7 @@ purchasesRouter.get(
   asyncHandler(async (req, res) => {
     const purchase = db
       .prepare(
-        `SELECT purchases.*, suppliers.name AS supplier_name, suppliers.supplier_code
+        `SELECT purchases.*, suppliers.name AS supplier_name, suppliers.supplier_code, suppliers.phone AS supplier_phone, suppliers.city AS supplier_city
          FROM purchases JOIN suppliers ON suppliers.id = purchases.supplier_id
          WHERE purchases.id = ?`
       )
@@ -681,7 +713,20 @@ purchasesRouter.get(
          WHERE purchase_items.purchase_id = ? ORDER BY purchase_items.id`
       )
       .all(req.params.id);
-    const lines = db.prepare(`SELECT * FROM pending_purchase_lines WHERE purchase_id = ? ORDER BY id`).all(req.params.id);
+    // The lines as they stand now: a returned quantity has come off `quantity`, so what was originally bought is quantity + returned_quantity.
+    const lines = db
+      .prepare(
+        `SELECT l.*, COALESCE((SELECT SUM(quantity) FROM purchase_return_items r WHERE r.pending_line_id = l.id), 0) AS returned_quantity
+         FROM pending_purchase_lines l WHERE l.purchase_id = ? ORDER BY l.id`
+      )
+      .all(req.params.id);
+    // Goods sent back to the supplier from this purchase, and how it was settled (credit against what is owed, or cash back).
+    const returns = db
+      .prepare(
+        `SELECT r.id, r.total_amount, r.resolution, r.created_at, COALESCE((SELECT SUM(quantity) FROM purchase_return_items i WHERE i.purchase_return_id = r.id), 0) AS pieces
+         FROM purchase_returns r WHERE r.purchase_id = ? ORDER BY r.created_at, r.id`
+      )
+      .all(req.params.id);
 
     // Payments made against this purchase later, from the supplier payments screen.
     const payments = db
@@ -699,10 +744,29 @@ purchasesRouter.get(
       )
       .all(req.params.id) as { category: string }[];
 
+    // What the supplier's account holds that can come off a purchase without being a payment on it: credit (from goods sent back) and payments made
+    // in general. The purchase statement uses them to say what an unexplained reduction is.
+    const account = db
+      .prepare(
+        `SELECT COALESCE((SELECT SUM(amount) FROM supplier_credit_transactions WHERE supplier_id = @s), 0) AS credit,
+                COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id = @s AND purchase_id IS NULL), 0) AS on_account`
+      )
+      .get({ s: purchase.supplier_id }) as { credit: number; on_account: number };
+    // Supplier credit that came off this purchase automatically when it was recorded.
+    const credit = db
+      .prepare(`SELECT COALESCE(-SUM(amount), 0) AS applied FROM supplier_credit_transactions WHERE reason = 'applied_to_purchase' AND reference_id = ?`)
+      .get(req.params.id) as { applied: number };
+
     res.json({
       ...purchase,
+      // What is really still to pay on it — money already paid past another of the supplier's purchases counts.
+      to_pay: toPayFor(purchase),
+      credit_applied: credit.applied,
+      supplier_credit: account.credit,
+      supplier_on_account: account.on_account,
       items,
       lines,
+      returns,
       payments,
       at_purchase: cash.filter((c) => c.category === "purchase"),
       extra_costs: cash.filter((c) => c.category === "purchase_other_costs"),

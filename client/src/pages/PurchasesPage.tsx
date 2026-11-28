@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { PageLoader } from "../components/Loader";
-import { Package, Clock, Trash2, Download, Search, X } from "lucide-react";
+import { Package, Clock, Trash2, Download, Search, X, FileText, Pencil, Receipt } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { Supplier, Purchase, AvailableUnit } from "../lib/types";
 import { downloadTabularReport, rangeLabelFor, buildReportFilename, todayLongDate } from "../lib/reportPdf";
+import { printGoodsReceivedNote, printPurchaseStatement } from "../lib/purchaseSlips";
+import { printReturnStatement } from "../lib/returnStatement";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { useSortableData } from "../lib/useSortableData";
 import { useConfirm } from "../components/Feedback";
@@ -31,6 +33,8 @@ import {
   HelpHint,
   Modal,
   MoneyInput,
+  ActionMenu,
+  RefLink,
 } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dates";
 import AccountChooser, { PayoutAccountBody } from "../components/AccountChooser";
@@ -105,6 +109,8 @@ export default function PurchasesPage() {
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  // The purchase just recorded, so its goods received note can be opened straight from the success message.
+  const [recordedId, setRecordedId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // History date range — defaults to no filter (everything), since a
@@ -137,6 +143,8 @@ export default function PurchasesPage() {
   const [returnNotes, setReturnNotes] = useState("");
   const [returnFormError, setReturnFormError] = useState<string | null>(null);
   const [returnFormSuccess, setReturnFormSuccess] = useState<string | null>(null);
+  // The return just recorded, so its note can be opened straight from the confirmation.
+  const [recordedReturnId, setRecordedReturnId] = useState<number | null>(null);
   const [returnSubmitting, setReturnSubmitting] = useState(false);
 
   async function load() {
@@ -213,6 +221,7 @@ export default function PurchasesPage() {
   async function handleRecordPending() {
     setFormError(null);
     setFormSuccess(null);
+    setRecordedId(null);
 
     if (!supplierId) {
       setFormError("Select a supplier");
@@ -278,6 +287,7 @@ export default function PurchasesPage() {
         result.credit_applied > 0
           ? ` ${cur()}${result.credit_applied.toLocaleString()} of this supplier's credit was applied automatically.`
           : "";
+      setRecordedId(result.id ?? null);
       setFormSuccess(
         `Recorded as ${result.purchase_code} — pending.${creditNote} Sort it into real products from Add Product or Manage Products' restock, then come back here and mark it fully sorted once everything's entered.`
       );
@@ -304,6 +314,33 @@ export default function PurchasesPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // The slips for a purchase, opened in the usual PDF preview: the statement to send the supplier (what was bought, what was paid and how, what is left),
+  // and the note for goods that came in from them.
+  function openSlip(print: (purchaseId: number) => Promise<void>, purchaseId: number) {
+    setError(null);
+    print(purchaseId).catch((err) => setError(err instanceof ApiRequestError ? err.message : "Couldn't open that slip"));
+  }
+
+  // The statement that goes back with returned goods, opened in the usual PDF preview.
+  function openReturnStatement(returnId: number) {
+    setError(null);
+    printReturnStatement(returnId).catch((err) => setError(err instanceof ApiRequestError ? err.message : "Couldn't open the return statement"));
+  }
+
+  // The "⋮" menu on a purchase row: its two slips always; Edit and Delete only inside the edit window.
+  function purchaseMenu(p: Purchase) {
+    return [
+      { label: "Purchase statement", icon: <Receipt size={14} />, onClick: () => openSlip(printPurchaseStatement, p.id) },
+      { label: "Goods received note", icon: <FileText size={14} />, onClick: () => openSlip(printGoodsReceivedNote, p.id) },
+      ...(isWithinEditWindow(p.purchase_date)
+        ? [
+            { label: "Edit", icon: <Pencil size={14} />, onClick: () => openEdit(p) },
+            { label: "Delete", icon: <Trash2 size={14} />, danger: true, onClick: () => void (deletingId === p.id ? undefined : handleDeletePurchase(p)) },
+          ]
+        : []),
+    ];
   }
 
   async function handleMarkSorted(p: Purchase) {
@@ -502,6 +539,7 @@ export default function PurchasesPage() {
   async function handleSubmitReturn() {
     setReturnFormError(null);
     setReturnFormSuccess(null);
+    setRecordedReturnId(null);
 
     if (!returnPurchase) {
       setReturnFormError("Look up a purchase first");
@@ -532,13 +570,14 @@ export default function PurchasesPage() {
 
     setReturnSubmitting(true);
     try {
-      await api.post("/purchases/returns", {
+      const created = await api.post<{ id: number }>("/purchases/returns", {
         purchase_id: returnPurchase.id,
         items,
         reason: returnReason.trim(),
         resolution: returnResolution,
         notes: returnNotes.trim() || undefined,
       });
+      setRecordedReturnId(created.id);
       setReturnFormSuccess(
         returnResolution === "cash_refund"
           ? "Recorded — cash refund added to the cash book."
@@ -845,6 +884,18 @@ export default function PurchasesPage() {
 
           {formError && <ErrorText>{formError}</ErrorText>}
           {formSuccess && <SuccessText>{formSuccess}</SuccessText>}
+          {formSuccess && recordedId !== null && (
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button type="button" onClick={() => openSlip(printPurchaseStatement, recordedId)} className="inline-flex items-center gap-1.5 text-sm text-gray-700 underline hover:text-black">
+                <Receipt size={14} />
+                Purchase statement
+              </button>
+              <button type="button" onClick={() => openSlip(printGoodsReceivedNote, recordedId)} className="inline-flex items-center gap-1.5 text-sm text-gray-700 underline hover:text-black">
+                <FileText size={14} />
+                Goods received note
+              </button>
+            </div>
+          )}
           <div className="flex gap-2 mt-2">
             <Button variant="primary" onClick={handleRecordPending} disabled={submitting}>
               {submitting ? "Recording..." : "Record purchase"}
@@ -879,20 +930,7 @@ export default function PurchasesPage() {
                     <Button size="sm" variant="primary" onClick={() => handleMarkSorted(p)} disabled={markingSortedId === p.id}>
                       {markingSortedId === p.id ? "Marking..." : "Mark fully sorted"}
                     </Button>
-                    {isWithinEditWindow(p.purchase_date) && (
-                      <>
-                        <button onClick={() => openEdit(p)} className="text-gray-500 hover:text-black text-xs underline">
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeletePurchase(p)}
-                          disabled={deletingId === p.id}
-                          className="text-gray-500 hover:text-red-500 text-xs underline"
-                        >
-                          {deletingId === p.id ? "Deleting..." : "Delete"}
-                        </button>
-                      </>
-                    )}
+                    <ActionMenu items={purchaseMenu(p)} />
                   </div>
                 </div>
                 {p.description && <p className="text-xs text-gray-500 mb-2">{p.description}</p>}
@@ -1043,21 +1081,8 @@ export default function PurchasesPage() {
                         <Td align="right">{cur()}{p.total_cost.toLocaleString()}</Td>
                         <Td align="right">{cur()}{p.amount_paid.toLocaleString()}</Td>
                         <Td>{statusBadge(p.payment_status)}</Td>
-                        <Td>
-                          {isWithinEditWindow(p.purchase_date) && (
-                            <div className="flex items-center gap-2">
-                              <button onClick={() => openEdit(p)} className="text-gray-500 hover:text-black text-xs underline">
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleDeletePurchase(p)}
-                                disabled={deletingId === p.id}
-                                className="text-gray-500 hover:text-red-500 text-xs underline"
-                              >
-                                {deletingId === p.id ? "Deleting..." : "Delete"}
-                              </button>
-                            </div>
-                          )}
+                        <Td className="text-right">
+                          <ActionMenu items={purchaseMenu(p)} />
                         </Td>
                       </tr>
                     ))}
@@ -1076,28 +1101,16 @@ export default function PurchasesPage() {
                           {p.supplier_name} · {formatDate(p.purchase_date)}
                         </p>
                       </div>
-                      <div className="flex-shrink-0">{statusBadge(p.payment_status)}</div>
+                      <div className="flex flex-shrink-0 items-center gap-1">
+                        {statusBadge(p.payment_status)}
+                        <ActionMenu items={purchaseMenu(p)} />
+                      </div>
                     </div>
 
                     <RowCardStats>
                       <RowCardStat label="Total cost" value={`${cur()}${p.total_cost.toLocaleString()}`} />
                       <RowCardStat label="Paid" value={`${cur()}${p.amount_paid.toLocaleString()}`} />
                     </RowCardStats>
-
-                    {isWithinEditWindow(p.purchase_date) && (
-                      <div className="flex items-center gap-3 mt-2.5 pt-2.5 border-t border-gray-100">
-                        <button onClick={() => openEdit(p)} className="text-gray-500 hover:text-black text-xs underline">
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeletePurchase(p)}
-                          disabled={deletingId === p.id}
-                          className="text-gray-500 hover:text-red-500 text-xs underline"
-                        >
-                          {deletingId === p.id ? "Deleting..." : "Delete"}
-                        </button>
-                      </div>
-                    )}
                   </RowCard>
                 ))}
               </div>
@@ -1123,6 +1136,17 @@ export default function PurchasesPage() {
               </Button>
             </div>
             {returnLookupError && <ErrorText>{returnLookupError}</ErrorText>}
+            {returnFormSuccess && (
+              <>
+                <SuccessText>{returnFormSuccess}</SuccessText>
+                {recordedReturnId !== null && (
+                  <button type="button" onClick={() => openReturnStatement(recordedReturnId)} className="mb-2 inline-flex items-center gap-1.5 text-sm text-gray-700 underline hover:text-black">
+                    <FileText size={14} />
+                    Return statement
+                  </button>
+                )}
+              </>
+            )}
 
             {returnPurchase && (
               <>
@@ -1271,7 +1295,6 @@ export default function PurchasesPage() {
                       <Input value={returnNotes} onChange={(e) => setReturnNotes(e.target.value)} />
                     </FormGroup>
                     {returnFormError && <ErrorText>{returnFormError}</ErrorText>}
-                    {returnFormSuccess && <SuccessText>{returnFormSuccess}</SuccessText>}
                     <Button variant="primary" onClick={handleSubmitReturn} disabled={returnSubmitting} className="mt-1">
                       {returnSubmitting ? "Recording..." : "Record return"}
                     </Button>
@@ -1320,17 +1343,23 @@ export default function PurchasesPage() {
                       <Th align="right">Amount</Th>
                       <Th>Reason</Th>
                       <Th>Resolution</Th>
+                      <Th></Th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredReturns.map((r) => (
                       <tr key={r.id}>
                         <Td>{formatDateTime(r.created_at)}</Td>
-                        <Td>{r.purchase_code}</Td>
+                        <Td>
+                          <RefLink to={`/purchases/${r.purchase_id}`}>{r.purchase_code}</RefLink>
+                        </Td>
                         <Td>{r.supplier_name}</Td>
                         <Td align="right">{cur()}{r.total_amount?.toLocaleString()}</Td>
                         <Td>{r.reason}</Td>
                         <Td className="capitalize">{r.resolution?.replace(/_/g, " ")}</Td>
+                        <Td className="text-right">
+                          <ActionMenu items={[{ label: "Return statement", icon: <FileText size={14} />, onClick: () => openReturnStatement(r.id) }]} />
+                        </Td>
                       </tr>
                     ))}
                   </tbody>
@@ -1348,7 +1377,10 @@ export default function PurchasesPage() {
                           {r.supplier_name} · {formatDateTime(r.created_at)}
                         </p>
                       </div>
-                      <p className="text-sm font-semibold text-gray-900 flex-shrink-0">{cur()}{r.total_amount?.toLocaleString()}</p>
+                      <div className="flex flex-shrink-0 items-center gap-1">
+                        <p className="text-sm font-semibold text-gray-900">{cur()}{r.total_amount?.toLocaleString()}</p>
+                        <ActionMenu items={[{ label: "Return statement", icon: <FileText size={14} />, onClick: () => openReturnStatement(r.id) }]} />
+                      </div>
                     </div>
                     <div className="mt-2.5 pt-2.5 border-t border-gray-100 text-sm">
                       <p className="text-gray-900">{r.reason}</p>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText, Printer, Receipt } from "lucide-react";
 import { PageLoader } from "../components/Loader";
 import { api, ApiRequestError } from "../lib/api";
-import { Card, PageHeader, Table, Th, Td, Badge, ErrorText, RefLink, Button } from "../components/ui";
+import { Card, PageHeader, Table, Th, Td, Badge, ErrorText, RefLink, Button, ActionMenu } from "../components/ui";
 import { formatDate } from "../lib/dates";
+import { printGoodsReceivedNote, printPurchaseStatement } from "../lib/purchaseSlips";
 import { cur } from "../lib/shop";
 
 interface CashLine {
@@ -67,6 +68,13 @@ export default function PurchaseDetailPage() {
     };
   }, [id]);
 
+  // Opens one of the purchase's slips in the usual PDF preview.
+  function printSlip(print: (purchaseId: number) => Promise<void>) {
+    if (!purchase) return;
+    setError(null);
+    print(purchase.id).catch((err) => setError(err instanceof ApiRequestError ? err.message : "Couldn't open that slip"));
+  }
+
   const hasLines = !!purchase && purchase.lines.length > 0;
   const boughtTotal = purchase ? purchase.lines.reduce((s, l) => s + l.quantity * l.unit_cost, 0) : 0;
   const itemsTotal = purchase ? purchase.items.reduce((s, i) => s + i.quantity * i.unit_cost, 0) : 0;
@@ -99,7 +107,21 @@ export default function PurchaseDetailPage() {
       <PageHeader
         title={purchase?.purchase_code ?? "Purchase"}
         subtitle={purchase ? `${purchase.supplier_name} · ${formatDate(purchase.purchase_date)}${purchase.description ? ` · ${purchase.description}` : ""}` : undefined}
-        action={purchase && <Button onClick={() => navigate(`/suppliers/${purchase.supplier_id}`)}>Open supplier</Button>}
+        action={
+          purchase && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ActionMenu
+                label="Print"
+                icon={<Printer size={14} />}
+                items={[
+                  { label: "Purchase statement", icon: <Receipt size={14} />, onClick: () => printSlip(printPurchaseStatement) },
+                  { label: "Goods received note", icon: <FileText size={14} />, onClick: () => printSlip(printGoodsReceivedNote) },
+                ]}
+              />
+              <Button onClick={() => navigate(`/suppliers/${purchase.supplier_id}`)}>Open supplier</Button>
+            </div>
+          )
+        }
       />
 
       {error && <ErrorText>{error}</ErrorText>}
