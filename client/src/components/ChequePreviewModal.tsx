@@ -405,7 +405,7 @@ export default function ChequePreviewModal({
                       )}
                     </div>
                     <p className="text-left text-[10px] text-gray-400 mt-1">
-                      Written directly to this supplier — no prior holder.
+                      {cheque.purpose === "other" ? "Written by us — no prior holder." : "Written directly to this supplier — no prior holder."}
                     </p>
                   </div>
                 )}

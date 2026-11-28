@@ -54,8 +54,11 @@ interface IssuedChequeRow {
   amount: number;
   cheque_date: string;
   date_issued: string;
-  supplier_id: number;
-  supplier_name: string;
+  // A cheque for a supplier has one; an "other" cheque (a donation, say) has none — its note says where it went.
+  supplier_id: number | null;
+  supplier_name: string | null;
+  purpose: Purpose;
+  notes: string | null;
   status: "pending" | "cleared" | "bounced";
   bounced_reason: string | null;
   cleared_at?: string | null;
@@ -64,6 +67,9 @@ interface IssuedChequeRow {
   is_crossed: number;
   payee_name: string | null;
 }
+
+type Purpose = "supplier" | "other";
+const OTHER = "other";
 
 type ReceivedChequeSortKey = "received" | "number" | "bank" | "cheque_date" | "amount" | "from" | "status";
 type IssuedChequeSortKey = "issued" | "number" | "bank" | "cheque_date" | "amount" | "to" | "status";
@@ -108,6 +114,8 @@ export default function ChequesPage() {
   // (the ones that need action); "All", "Cleared" and "Bounced" are one click
   // away, and the period narrows by the date written on the cheque.
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
+  // Every tab opens on Pending again, so a "Cleared" or "All" picked on one tab doesn't bring cleared cheques back on the next.
+  useEffect(() => setStatusFilter("pending"), [activeTab]);
   const [periodStart, setPeriodStart] = useState<string | null>(null);
   const [periodEnd, setPeriodEnd] = useState<string | null>(null);
   // The "In Hand" tab is already just the cheques being held, so a status
@@ -178,7 +186,7 @@ export default function ChequesPage() {
         case "amount":
           return c.amount;
         case "to":
-          return c.supplier_name.toLowerCase();
+          return (c.supplier_name ?? "other").toLowerCase();
         case "status":
           return c.status;
       }
@@ -206,7 +214,16 @@ export default function ChequesPage() {
     if (id === null) return null;
     if (isIssued) {
       const c = issuedCheques.find((x) => x.id === id);
-      return c ? { number: c.cheque_number, bank: c.bank_name, amount: c.amount, date: c.cheque_date, partyLabel: "To supplier", party: c.supplier_name } : null;
+      return c
+        ? {
+            number: c.cheque_number,
+            bank: c.bank_name,
+            amount: c.amount,
+            date: c.cheque_date,
+            partyLabel: c.purpose === "supplier" ? "To supplier" : "Other",
+            party: c.purpose === "supplier" ? c.supplier_name ?? "" : c.notes ? `— ${c.notes}` : "",
+          }
+        : null;
     }
     const c = cheques.find((x) => x.id === id);
     return c
@@ -221,7 +238,10 @@ export default function ChequesPage() {
   // or transfer involved, since it's already at its final destination
   // the moment it's written.
   const [showIssueForm, setShowIssueForm] = useState(false);
+  // "Other" in the supplier list is a cheque that isn't for a supplier — a donation, say. Nobody's balance changes; the note says where it went.
+  const [issueNotes, setIssueNotes] = useState("");
   const [issueSupplierId, setIssueSupplierId] = useState("");
+  const issueIsOther = issueSupplierId === OTHER;
   const [issueChequeNumber, setIssueChequeNumber] = useState("");
   const [issueBankName, setIssueBankName] = useState("");
   const [issueBranch, setIssueBranch] = useState("");
@@ -239,11 +259,13 @@ export default function ChequesPage() {
   // Editing an existing cheque — only ever offered while it's still
   // editable (in_hand for received, pending for issued), enforced again
   // server-side either way.
-  const [editingCheque, setEditingCheque] = useState<{ id: number; isIssued: boolean } | null>(null);
+  const [editingCheque, setEditingCheque] = useState<{ id: number; isIssued: boolean; purpose?: Purpose } | null>(null);
   const [editChequeNumber, setEditChequeNumber] = useState("");
   const [editBankName, setEditBankName] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editChequeDate, setEditChequeDate] = useState("");
+  // Only an "other" cheque has a note to change.
+  const [editNotes, setEditNotes] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -308,9 +330,10 @@ export default function ChequesPage() {
   }
   function viewIssued(c: IssuedChequeRow) {
     setPreview({
-      supplierName: c.supplier_name,
+      supplierName: c.purpose === "supplier" ? c.supplier_name ?? "" : c.notes || "Other",
       cheque: {
         source: "issued",
+        purpose: c.purpose,
         cheque_number: c.cheque_number,
         bank_name: c.bank_name,
         amount: c.amount,
@@ -392,12 +415,15 @@ export default function ChequesPage() {
         bank_name: issueBankName.trim(),
         amount,
         cheque_date: issueChequeDate,
-        supplier_id: parseInt(issueSupplierId, 10),
+        purpose: issueIsOther ? "other" : "supplier",
+        supplier_id: issueIsOther ? undefined : parseInt(issueSupplierId, 10),
+        notes: issueNotes.trim() || undefined,
         branch: issueBranch.trim() || undefined,
         is_crossed: issueIsCrossed,
         payee_name: issuePayCash ? undefined : issuePayeeName.trim(),
       });
       setShowIssueForm(false);
+      setIssueNotes("");
       setIssueSupplierId("");
       setIssueChequeNumber("");
       setIssueBankName("");
@@ -415,8 +441,13 @@ export default function ChequesPage() {
     }
   }
 
-  function openEdit(id: number, isIssued: boolean, current: { cheque_number: string; bank_name: string; amount: number; cheque_date: string }) {
-    setEditingCheque({ id, isIssued });
+  function openEdit(
+    id: number,
+    isIssued: boolean,
+    current: { cheque_number: string; bank_name: string; amount: number; cheque_date: string; purpose?: Purpose; notes?: string | null }
+  ) {
+    setEditingCheque({ id, isIssued, purpose: isIssued ? current.purpose ?? "supplier" : undefined });
+    setEditNotes(current.notes ?? "");
     setEditChequeNumber(current.cheque_number);
     setEditBankName(current.bank_name);
     setEditAmount(String(current.amount));
@@ -440,6 +471,7 @@ export default function ChequesPage() {
         bank_name: editBankName.trim(),
         amount: amt,
         cheque_date: editChequeDate,
+        ...(editingCheque.purpose === "other" ? { notes: editNotes.trim() } : {}),
       });
       setEditingCheque(null);
       load();
@@ -491,10 +523,17 @@ export default function ChequesPage() {
           { label: "Bank", width: 90 },
           { label: "Issued", width: 75 },
           { label: "Amount", width: 80, align: "right" },
-          { label: "To supplier", width: 105 },
+          { label: "To", width: 105 },
         ],
         rows: sortedIssuedCheques.map((c) => ({
-          cells: [c.cheque_date.slice(0, 10), c.cheque_number, c.bank_name, c.date_issued.slice(0, 10), `${cur()}${c.amount.toLocaleString()}`, c.supplier_name],
+          cells: [
+            c.cheque_date.slice(0, 10),
+            c.cheque_number,
+            c.bank_name,
+            c.date_issued.slice(0, 10),
+            `${cur()}${c.amount.toLocaleString()}`,
+            c.purpose === "supplier" ? c.supplier_name ?? "" : `Other${c.notes ? ` — ${c.notes}` : ""}`,
+          ],
         })),
         totalSummary: {
           label: "Total",
@@ -621,7 +660,7 @@ export default function ChequesPage() {
           <EmptyState
             icon={Banknote}
             title="No self-written cheques recorded"
-            subtitle="Cheques you write directly to a supplier will show here."
+            subtitle="Cheques you write yourself will show here."
             actions={[{ label: "Pay a supplier", onClick: () => navigate("/supplier-payments") }]}
           />
         ) : sortedIssuedCheques.length === 0 ? (
@@ -636,7 +675,7 @@ export default function ChequesPage() {
                   <SortHeader<IssuedChequeSortKey> label="Bank" sortKey="bank" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} />
                   <SortHeader<IssuedChequeSortKey> label="Issued" sortKey="issued" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} />
                   <SortHeader<IssuedChequeSortKey> label="Amount" sortKey="amount" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} align="right" />
-                  <SortHeader<IssuedChequeSortKey> label="To supplier" sortKey="to" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} />
+                  <SortHeader<IssuedChequeSortKey> label="To" sortKey="to" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} />
                   <SortHeader<IssuedChequeSortKey> label="Status" sortKey="status" activeKey={issuedSortKey} dir={issuedSortDir} onClick={toggleIssuedSort} />
                   <Th></Th>
                 </tr>
@@ -649,7 +688,10 @@ export default function ChequesPage() {
                     <Td>{c.bank_name}</Td>
                     <Td>{formatDate(c.date_issued)}</Td>
                     <Td align="right">{cur()}{c.amount.toLocaleString()}</Td>
-                    <Td>{c.supplier_name}</Td>
+                    <Td>
+                      {c.purpose === "supplier" ? c.supplier_name : "Other"}
+                      {c.purpose !== "supplier" && c.notes && <div className="text-xs text-gray-500 mt-0.5">{c.notes}</div>}
+                    </Td>
                     <Td>
                       <Badge label={c.status} tone={statusTone(c.status)} />
                       {c.status === "bounced" && c.bounced_reason && (
@@ -801,6 +843,8 @@ export default function ChequesPage() {
           subtitle={(() => {
             const cheque = cheques.find((c) => c.id === clearingId);
             const wasTransferred = clearingIsIssued || !!cheque?.transferred_to_supplier_name;
+            const issuedFor = clearingIsIssued ? issuedCheques.find((c) => c.id === clearingId)?.purpose : undefined;
+            if (issuedFor === "other") return "This records the payment as a cash book expense.";
             return wasTransferred
               ? "This records the cash book expense for paying the supplier with this cheque."
               : "This records the cash book income for this cheque, since the money is now real.";
@@ -853,7 +897,13 @@ export default function ChequesPage() {
           size="sm"
           onClose={() => setBouncingId(null)}
           title="Mark cheque bounced"
-          subtitle="The originating customer's sales revert to unpaid. If this cheque was already given to a supplier, their balance is reinstated too."
+          subtitle={
+            !bouncingIsIssued
+              ? "The originating customer's sales revert to unpaid. If this cheque was already given to a supplier, their balance is reinstated too."
+              : issuedCheques.find((c) => c.id === bouncingId)?.purpose === "supplier"
+              ? "The supplier's balance goes back up as still owed."
+              : "It stays on record as bounced."
+          }
           footer={
             <>
               <Button onClick={() => setBouncingId(null)}>Cancel</Button>
@@ -880,7 +930,11 @@ export default function ChequesPage() {
           size="md"
           onClose={() => setShowIssueForm(false)}
           title="Issue a cheque"
-          subtitle="A cheque written from your own account, straight to a supplier. Their balance reduces now; the Cash Book updates once it clears."
+          subtitle={
+            issueIsOther
+              ? "A cheque written from your own account. The Cash Book updates once it clears."
+              : "A cheque written from your own account, straight to a supplier. Their balance reduces now; the Cash Book updates once it clears."
+          }
           footer={
             <>
               <Button onClick={() => setShowIssueForm(false)}>Cancel</Button>
@@ -897,7 +951,7 @@ export default function ChequesPage() {
                   onChange={setIssueSupplierId}
                   searchable
                   placeholder="— Select —"
-                  options={suppliers.map((s) => ({ value: String(s.id), label: s.name, sublabel: s.supplier_code }))}
+                  options={[{ value: OTHER, label: "Other" }, ...suppliers.map((s) => ({ value: String(s.id), label: s.name, sublabel: s.supplier_code }))]}
                 />
               </FormGroup>
               <div className="grid grid-cols-2 gap-x-3">
@@ -944,6 +998,10 @@ export default function ChequesPage() {
                   className={issuePayCash ? "opacity-40 cursor-not-allowed" : ""}
                 />
               </FormGroup>
+              <FormGroup>
+                <Label>Note (optional)</Label>
+                <Input id="issue-notes" value={issueNotes} onChange={(e) => setIssueNotes(e.target.value)} />
+              </FormGroup>
               <label className="flex items-center gap-1.5 text-xs text-gray-600 mb-3">
                 <input
                   type="checkbox"
@@ -964,7 +1022,9 @@ export default function ChequesPage() {
           title="Edit cheque"
           subtitle={
             editingCheque.isIssued
-              ? "Changing the amount adjusts the supplier's balance to match."
+              ? editingCheque.purpose && editingCheque.purpose !== "supplier"
+                ? undefined
+                : "Changing the amount adjusts the supplier's balance to match."
               : "Changing the amount re-applies it against the customer's outstanding sales."
           }
           footer={
@@ -992,6 +1052,12 @@ export default function ChequesPage() {
                 <Label>Cheque date</Label>
                 <DatePicker value={editChequeDate || null} onChange={setEditChequeDate} />
               </FormGroup>
+              {editingCheque.isIssued && editingCheque.purpose === "other" && (
+                <FormGroup>
+                  <Label>Note (optional)</Label>
+                  <Input value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                </FormGroup>
+              )}
               {editError && <ErrorText>{editError}</ErrorText>}
         </Modal>
       )}

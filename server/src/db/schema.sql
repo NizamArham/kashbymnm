@@ -264,8 +264,10 @@ CREATE INDEX IF NOT EXISTS idx_cheque_transfers_receipt ON cheque_transfers(cheq
 CREATE INDEX IF NOT EXISTS idx_cheque_transfers_supplier ON cheque_transfers(supplier_id);
 
 -- 2a-iv. cheques_issued -------------------------------------------------------
--- A cheque written from the business's OWN bank account, straight to a
--- supplier — genuinely separate from cheque_receipts/cheque_transfers,
+-- A cheque written from the business's OWN bank account — to a supplier,
+-- or (purpose 'other') for anything that isn't one — a donation, say — with
+-- a note saying where it went.
+-- Genuinely separate from cheque_receipts/cheque_transfers,
 -- since there's no customer involved and it can never be passed on
 -- further (it's already at its final destination the moment it's
 -- written). Same core lifecycle as a received cheque: issuing it
@@ -278,7 +280,8 @@ CREATE TABLE IF NOT EXISTS cheques_issued (
   amount REAL NOT NULL,
   cheque_date TEXT NOT NULL, -- the date written on the cheque — drives the "due soon" dashboard reminder
   date_issued TEXT NOT NULL DEFAULT (shop_now()),
-  supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+  -- NULL for an "other" cheque (no supplier, no supplier payment).
+  supplier_id INTEGER REFERENCES suppliers(id),
   supplier_payment_id INTEGER REFERENCES supplier_payments(id),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','cleared','bounced')),
   cleared_at TEXT,
@@ -291,7 +294,11 @@ CREATE TABLE IF NOT EXISTS cheques_issued (
   branch TEXT,
   -- NULL means made out to "Cash" — writing a supplier cheque straight
   -- to Cash is common practice here, not the exception.
-  payee_name TEXT
+  payee_name TEXT,
+  -- What the cheque is for. An "other" cheque has no supplier: its note says
+  -- where it went, and clearing it records a cash book expense.
+  purpose TEXT NOT NULL DEFAULT 'supplier' CHECK (purpose IN ('supplier','other')),
+  CHECK (purpose <> 'supplier' OR supplier_id IS NOT NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_cheques_issued_supplier ON cheques_issued(supplier_id);

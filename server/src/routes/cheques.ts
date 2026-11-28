@@ -6,6 +6,7 @@ import { nextTransactionCode } from "../lib/codes";
 import { requireAuth, requireRole } from "../lib/auth";
 import { computeFifoAllocation } from "./customers";
 import { logAudit } from "../lib/auditLog";
+import { ISSUED_SELECT } from "../lib/issuedCheques";
 import { cur } from "../lib/shopSettings";
 
 export const chequesRouter = Router();
@@ -521,35 +522,36 @@ chequesRouter.put(
 // a received cheque, but the same core rules: issuing reduces the
 // supplier's balance immediately, clearing creates the real cash_book
 // expense, bouncing reverses the supplier payment.
+// A cheque can also be "other" — a donation, say: no supplier, no balance, just a
+// note saying where it went. Clearing it records the cash_book expense
+// (category "other"); bouncing just marks it.
 // ---------------------------------------------------------------------------
 
-const issueChequeInput = z.object({
-  cheque_number: z.string().min(1),
-  bank_name: z.string().min(1),
-  amount: z.number().positive(),
-  cheque_date: z.string(),
-  supplier_id: z.number().int().positive(),
-  purchase_id: z.number().int().positive().optional(),
-  notes: z.string().optional(),
-  branch: z.string().optional(),
-  is_crossed: z.boolean().optional(),
-  // Left unset means made out to "Cash" — the common case for a
-  // self-written cheque, not the named supplier by default.
-  payee_name: z.string().optional(),
-});
+const issueChequeInput = z
+  .object({
+    cheque_number: z.string().min(1),
+    bank_name: z.string().min(1),
+    amount: z.number().positive(),
+    cheque_date: z.string(),
+    purpose: z.enum(["supplier", "other"]).default("supplier"),
+    supplier_id: z.number().int().positive().optional(),
+    purchase_id: z.number().int().positive().optional(),
+    notes: z.string().optional(),
+    branch: z.string().optional(),
+    is_crossed: z.boolean().optional(),
+    // Left unset means made out to "Cash" — the common case for a
+    // self-written cheque, not the named supplier by default.
+    payee_name: z.string().optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.purpose === "supplier" && !d.supplier_id) ctx.addIssue({ code: "custom", path: ["supplier_id"], message: "Select a supplier" });
+  });
 
 // GET /api/cheques/issued — every self-written cheque, newest first.
 chequesRouter.get(
   "/issued",
   asyncHandler(async (_req, res) => {
-    const rows = db
-      .prepare(
-        `SELECT cheques_issued.*, suppliers.name as supplier_name
-         FROM cheques_issued
-         JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
-         ORDER BY cheques_issued.date_issued DESC`
-      )
-      .all();
+    const rows = db.prepare(`${ISSUED_SELECT} ORDER BY cheques_issued.date_issued DESC`).all();
     res.json(rows);
   })
 );
@@ -559,6 +561,28 @@ chequesRouter.post(
   "/issued",
   asyncHandler(async (req, res) => {
     const data = issueChequeInput.parse(req.body);
+
+    if (data.purpose !== "supplier") {
+      // An "other" cheque: nothing owed to anyone changes, so it is only recorded. The cash book hears about it once it clears.
+      const result = db
+        .prepare(
+          `INSERT INTO cheques_issued (cheque_number, bank_name, amount, cheque_date, notes, branch, is_crossed, payee_name, purpose)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          data.cheque_number.trim(),
+          data.bank_name.trim(),
+          data.amount,
+          data.cheque_date,
+          data.notes?.trim() || null,
+          data.branch?.trim() || null,
+          data.is_crossed === false ? 0 : 1,
+          data.payee_name?.trim() || null,
+          data.purpose
+        );
+      res.status(201).json(db.prepare(`${ISSUED_SELECT} WHERE cheques_issued.id = ?`).get(result.lastInsertRowid));
+      return;
+    }
 
     const supplier = db.prepare(`SELECT id FROM suppliers WHERE id = ?`).get(data.supplier_id);
     if (!supplier) throw new ApiError(400, "Referenced supplier does not exist");
@@ -611,13 +635,7 @@ chequesRouter.post(
     });
 
     const issuedId = runIssue();
-    const created = db
-      .prepare(
-        `SELECT cheques_issued.*, suppliers.name as supplier_name
-         FROM cheques_issued JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
-         WHERE cheques_issued.id = ?`
-      )
-      .get(issuedId);
+    const created = db.prepare(`${ISSUED_SELECT} WHERE cheques_issued.id = ?`).get(issuedId);
     res.status(201).json(created);
   })
 );
@@ -630,6 +648,8 @@ const editIssuedInput = z.object({
   branch: z.string().optional(),
   is_crossed: z.boolean().optional(),
   payee_name: z.string().optional(),
+  // Only for an "other" cheque (a supplier's cheque keeps its note on the supplier payment).
+  notes: z.string().optional(),
 });
 
 // PUT /api/cheques/issued/:id — fix a mistake on a self-written cheque.
@@ -648,6 +668,8 @@ chequesRouter.put(
     }
 
     const data = editIssuedInput.parse(req.body);
+
+    const newNotes = issued.purpose === "other" && data.notes !== undefined ? data.notes.trim() || null : issued.notes;
 
     const runEdit = db.transaction(() => {
       if (data.amount != null && data.amount !== issued.amount && issued.supplier_payment_id) {
@@ -670,7 +692,7 @@ chequesRouter.put(
       }
 
       db.prepare(
-        `UPDATE cheques_issued SET cheque_number = ?, bank_name = ?, cheque_date = ?, amount = ?, branch = ?, is_crossed = ?, payee_name = ? WHERE id = ?`
+        `UPDATE cheques_issued SET cheque_number = ?, bank_name = ?, cheque_date = ?, amount = ?, branch = ?, is_crossed = ?, payee_name = ?, notes = ? WHERE id = ?`
       ).run(
         data.cheque_number?.trim() ?? issued.cheque_number,
         data.bank_name?.trim() ?? issued.bank_name,
@@ -679,18 +701,13 @@ chequesRouter.put(
         data.branch !== undefined ? data.branch.trim() || null : issued.branch,
         data.is_crossed !== undefined ? (data.is_crossed ? 1 : 0) : issued.is_crossed,
         data.payee_name !== undefined ? data.payee_name.trim() || null : issued.payee_name,
+        newNotes,
         req.params.id
       );
     });
 
     runEdit();
-    const updated = db
-      .prepare(
-        `SELECT cheques_issued.*, suppliers.name as supplier_name
-         FROM cheques_issued JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
-         WHERE cheques_issued.id = ?`
-      )
-      .get(req.params.id);
+    const updated = db.prepare(`${ISSUED_SELECT} WHERE cheques_issued.id = ?`).get(req.params.id);
     res.json(updated);
   })
 );
@@ -734,20 +751,22 @@ chequesRouter.put(
 
     const runClear = db.transaction(() => {
       db.prepare(`UPDATE cheques_issued SET status = 'cleared', cleared_at = shop_now() WHERE id = ?`).run(req.params.id);
-      db.prepare(
-        `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes)
-         VALUES (?, 'expense', 'supplier_payment', 'cheque', ?, ?, ?)`
-      ).run(nextTransactionCode(), issued.supplier_payment_id, issued.amount, `Cheque #${issued.cheque_number} cleared — paid to supplier`);
+      if (issued.purpose === "supplier") {
+        db.prepare(
+          `INSERT INTO cash_book (transaction_code, type, category, payment_method, reference_id, amount, notes)
+           VALUES (?, 'expense', 'supplier_payment', 'cheque', ?, ?, ?)`
+        ).run(nextTransactionCode(), issued.supplier_payment_id, issued.amount, `Cheque #${issued.cheque_number} cleared — paid to supplier`);
+      } else {
+        // The money left the account for something that isn't a supplier: an expense, with the note kept on the entry.
+        db.prepare(
+          `INSERT INTO cash_book (transaction_code, type, category, payment_method, amount, notes)
+           VALUES (?, 'expense', 'other', 'cheque', ?, ?)`
+        ).run(nextTransactionCode(), issued.amount, `Cheque #${issued.cheque_number} cleared${issued.notes ? ` — ${issued.notes}` : ""}`);
+      }
     });
 
     runClear();
-    const updated = db
-      .prepare(
-        `SELECT cheques_issued.*, suppliers.name as supplier_name
-         FROM cheques_issued JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
-         WHERE cheques_issued.id = ?`
-      )
-      .get(req.params.id);
+    const updated = db.prepare(`${ISSUED_SELECT} WHERE cheques_issued.id = ?`).get(req.params.id);
     res.json(updated);
   })
 );
@@ -783,13 +802,7 @@ chequesRouter.put(
       `Issued cheque ${issued.cheque_number} bounced (${cur()}${issued.amount.toLocaleString()}) — ${data.reason}`
     );
 
-    const updated = db
-      .prepare(
-        `SELECT cheques_issued.*, suppliers.name as supplier_name
-         FROM cheques_issued JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
-         WHERE cheques_issued.id = ?`
-      )
-      .get(req.params.id);
+    const updated = db.prepare(`${ISSUED_SELECT} WHERE cheques_issued.id = ?`).get(req.params.id);
     res.json(updated);
   })
 );
@@ -821,9 +834,10 @@ chequesRouter.get(
     const issued = db
       .prepare(
         `SELECT cheques_issued.id, cheques_issued.cheque_number, cheques_issued.bank_name, cheques_issued.amount,
-                cheques_issued.cheque_date, suppliers.name as supplier_name
+                cheques_issued.cheque_date, suppliers.name as supplier_name,
+                COALESCE(suppliers.name, NULLIF(cheques_issued.notes, ''), 'Other') AS party_name
          FROM cheques_issued
-         JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
+         LEFT JOIN suppliers ON suppliers.id = cheques_issued.supplier_id
          WHERE cheques_issued.status = 'pending' AND date(cheques_issued.cheque_date) IN (?, ?)
          ORDER BY cheques_issued.cheque_date ASC`
       )

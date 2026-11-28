@@ -98,7 +98,9 @@ interface ChequeReminder {
   amount: number;
   cheque_date: string;
   customer_name?: string;
-  supplier_name?: string;
+  supplier_name?: string | null;
+  // Who a cheque we wrote goes to: the supplier, or (for one that isn't) its note.
+  party_name?: string | null;
 }
 
 // Fewer than this many pieces of a product on the shelf and it counts as low (same as the "Low" badge on Manage products).
@@ -562,7 +564,7 @@ export default function DashboardPage() {
                         <span className="text-gray-700 truncate">
                           <span className="font-medium">#{c.cheque_number}</span>
                           <span className="text-gray-400"> · </span>
-                          {c.supplier_name}
+                          {c.party_name ?? c.supplier_name}
                         </span>
                         <span className="text-gray-900 tabular-nums flex-shrink-0">
                           {cur()}{c.amount.toLocaleString()}

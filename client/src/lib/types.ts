@@ -822,6 +822,8 @@ export interface SupplierBalance {
 export interface ChequeInfo {
   // "received" is a customer's cheque we are still holding (in hand, deposited, cleared or bounced) — not yet handed to a supplier.
   source: "issued" | "transferred" | "received";
+  // What a cheque we wrote was for; absent (or "supplier") means a supplier payment.
+  purpose?: "supplier" | "other";
   cheque_number: string;
   bank_name: string;
   amount: number;
