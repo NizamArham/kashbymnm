@@ -163,7 +163,8 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
         // Deliberately no phone number here — a supplier statement is
         // something that leaves the building, and their number isn't
         // something to print on a document that could end up anywhere.
-        { label: "Supplier", value: `${supplier.name} (${supplier.supplier_code})${supplier.city ? ` · ${supplier.city}` : ""}` },
+        // Nor the supplier's code (NZM23 and the like): that is the shop's own filing reference, not for paper that leaves the building.
+        { label: "Supplier", value: `${supplier.name}${supplier.city ? ` · ${supplier.city}` : ""}` },
         { label: "Period", value: rangeLabelFor(startDate, endDate) },
         { label: "Generated", value: todayLongDate() },
       ],
@@ -187,7 +188,7 @@ export default function SupplierPaymentHistoryPage({ supplierId }: { supplierId?
         };
       }),
       summaryLines: [{ text: `Current balance owed: ${cur()}${finalBalance.toLocaleString()}`, bold: true }],
-      filename: buildReportFilename("Supplier Statement", `${supplier.supplier_code}-${toISODate(new Date())}`),
+      filename: buildReportFilename("Supplier Statement", `${supplier.name.trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "supplier"}-${toISODate(new Date())}`),
     });
   }
 

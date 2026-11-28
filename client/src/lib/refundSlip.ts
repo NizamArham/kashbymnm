@@ -4,9 +4,8 @@ import { BusinessInfo } from "./types";
 import { drawBrand } from "./logo";
 import { amountOnly, amountWithCode } from "./receipts";
 import { barcodePng } from "./waybillLabelPdf";
-import { amountInWords } from "./amountInWords";
 import { previewPdf } from "./pdfPreview";
-import { code, currencyName, shopName } from "./shop";
+import { code, shopName } from "./shop";
 
 // The "Refund payment done" receipt — laid out like the shop's A4 invoice — handed to (or kept for) a customer whose refund for a return has
 // been paid: who was paid, how (and to which bank account), what for, what was held back, the cash-book
@@ -196,12 +195,6 @@ export function generateRefundSlip(slip: RefundSlipData, businessInfo: BusinessI
   doc.text("Total Refunded", totalsX, y);
   doc.setFontSize(12);
   doc.text(amountWithCode(slip.total), rightX, y, { align: "right" });
-  y += 5.5;
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(8);
-  doc.setTextColor(140);
-  doc.text(`${currencyName()} ${amountInWords(slip.total)}`, rightX, y, { align: "right" });
-  doc.setFont("helvetica", "normal");
 
   // The closing recap, in the same key / value style as the header.
   if (y + 54 > 270) {

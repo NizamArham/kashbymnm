@@ -47,7 +47,6 @@ function stockReportRows(units: InventoryUnit[]) {
     qty: v.count,
     sku: v.skuSample,
     barcode: v.barcodeRange,
-    supplier: v.batchSupplierCode ?? "—",
     status: v.status,
   }));
 }
