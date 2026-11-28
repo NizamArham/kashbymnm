@@ -220,6 +220,16 @@ customersRouter.get(
 // GET /api/customers/check-phone?phone=... — used by Add Customer to warn
 // if this phone number (checked against BOTH phone and phone2) already
 // belongs to an existing customer, avoiding accidental duplicate entries.
+// GET /api/customers/lookup?find=… — find a customer by typing part of their name or phone number (a code in full), for ANY signed-in person: the
+// cashier's private search — 3 characters or more, a few people back, phone numbers hidden unless typed in full — so a screen that only needs to
+// pick one person (assigning a customer to a sale) never has to hand the whole list, or whole numbers, to anyone, an admin included.
+customersRouter.get(
+  "/lookup",
+  asyncHandler(async (req, res) => {
+    res.json(searchCustomersForCashier(String(req.query.find ?? "")));
+  })
+);
+
 // GET /api/customers/bought?q=legging — admin only. Who has bought something matching that text (a product's name, brand or
 // category) in a sale that stood, so the customer list can be narrowed to the people most likely to want more of it.
 customersRouter.get(

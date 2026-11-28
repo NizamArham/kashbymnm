@@ -1,7 +1,7 @@
 import ConfirmCodModal from "../components/ConfirmCodModal";
 import { useEffect, useState, Fragment, useMemo, MouseEvent, useRef, ReactNode } from "react";
 import { PageLoader } from "../components/Loader";
-import { ChevronDown, ChevronRight, Receipt, Printer, MoreVertical, Wallet, Download, FileText, MessageCircle, Star, Repeat, TrendingUp, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Receipt, Printer, MoreVertical, Wallet, Download, FileText, MessageCircle, Star, Repeat, TrendingUp, Search, X, UserPlus, UserMinus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiRequestError } from "../lib/api";
 import { Sale } from "../lib/types";
@@ -17,6 +17,7 @@ import ExchangeTag from "../components/ExchangeTag";
 import SaleProfitModal from "../components/SaleProfitModal";
 import DeliveryChargeSummary from "../components/DeliveryChargeSummary";
 import { useAuth } from "../context/AuthContext";
+import AssignCustomerModal, { canAssignCustomer, canRemoveCustomer } from "../components/AssignCustomerModal";
 import { useAdminApproval } from "../components/AdminApproval";
 import { useConfirm } from "../components/Feedback";
 import { formatDateTime } from "../lib/dates";
@@ -183,6 +184,8 @@ export default function SaleHistoryPage() {
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [voidingId, setVoidingId] = useState<number | null>(null);
+  // The walk-in sale being given its customer.
+  const [assignSale, setAssignSale] = useState<Sale | null>(null);
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   // Two separate refs, not one shared between the desktop row and the
   // mobile card: both markups exist in the DOM at once (CSS just hides
@@ -580,6 +583,27 @@ export default function SaleHistoryPage() {
     }
   }
 
+  // The undo of assigning a customer: the sale goes back to Walk-in (admin only; the server refuses a sale that has returns, store credit or a balance).
+  async function handleRemoveCustomer(sale: Sale) {
+    setOpenMenuId(null);
+    setError(null);
+    if (
+      !(await confirmDialog({
+        title: `Make ${sale.invoice} a walk-in sale again?`,
+        message: `${sale.customer_name ?? "The customer"} will no longer have this sale.`,
+        confirmLabel: "Make walk-in",
+      }))
+    )
+      return;
+    try {
+      await api.put(`/sales/${sale.id}/remove-customer`, {});
+      await refreshSales(sale);
+      setExpanded(null);
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "Couldn't make this a walk-in sale");
+    }
+  }
+
   async function handleWholesale() {
     if (!wholesaleSale) return;
     setWholesaleError(null);
@@ -775,6 +799,27 @@ export default function SaleHistoryPage() {
           >
             <TrendingUp size={14} />
             Profit on this bill
+          </button>
+        )}
+        {canAssignCustomer(sale) && (
+          <button
+            onClick={() => {
+              setOpenMenuId(null);
+              setAssignSale(sale);
+            }}
+            className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
+          >
+            <UserPlus size={14} />
+            Assign customer
+          </button>
+        )}
+        {canRemoveCustomer(sale, isAdmin) && (
+          <button
+            onClick={() => handleRemoveCustomer(sale)}
+            className="w-full flex items-center gap-2 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 transition"
+          >
+            <UserMinus size={14} />
+            Remove customer
           </button>
         )}
         {!sale.is_voided && (
@@ -1161,6 +1206,19 @@ export default function SaleHistoryPage() {
       )}
 
       {profitSale && <SaleProfitModal saleId={profitSale.id} invoice={profitSale.invoice} onClose={() => setProfitSale(null)} />}
+
+      {assignSale && (
+        <AssignCustomerModal
+          sale={assignSale}
+          onClose={() => setAssignSale(null)}
+          onDone={async () => {
+            const touched = assignSale;
+            setAssignSale(null);
+            await refreshSales(touched);
+            setExpanded(null);
+          }}
+        />
+      )}
 
       {wholesaleSale && (
         <Modal

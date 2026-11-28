@@ -96,6 +96,8 @@ const ACTION_META: Record<string, { label: string; icon: typeof AlertTriangle; t
   loyalty_adjust: { label: "Changed loyalty points", icon: Pencil, tone: "neutral" },
   loyalty_block: { label: "Changed whether a customer earns points", icon: Pencil, tone: "neutral" },
   sale_wholesale: { label: "Marked sale wholesale", icon: Pencil, tone: "neutral" },
+  sale_customer_assigned: { label: "Gave a walk-in sale a customer", icon: Pencil, tone: "neutral" },
+  sale_customer_removed: { label: "Gave a sale back to Walk-in", icon: Pencil, tone: "neutral" },
   cashier_mode_on: { label: "Switched to cashier mode", icon: UserCog, tone: "neutral" },
   cashier_mode_off: { label: "Went back to admin", icon: UserCog, tone: "neutral" },
   till_approval: { label: "Approved at the till", icon: UserCog, tone: "warning" },

@@ -1702,6 +1702,133 @@ salesRouter.put(
   })
 );
 
+// PUT /api/sales/:id/customer — a sale rung up as a walk-in gets its customer afterwards. Only the customer changes: the invoice number, the items
+// and the money (the cash book entry, how it was paid) stay exactly as they were. The customer now has the sale in their history and is given the loyalty
+// points it earned (none if the sale is wholesale or the customer is one who never earns points — the same rule as when a sale is rung up). An admin
+// does it straight away; a cashier needs an admin's password, as for a void. Only a finished, fully paid, in-store sale with no customer qualifies.
+salesRouter.put(
+  "/:id/customer",
+  requireAdminOrApproval("Adding a customer to a sale"),
+  asyncHandler(async (req, res) => {
+    const { customer_id } = z.object({ customer_id: z.number().int().positive() }).parse(req.body);
+
+    const sale = db.prepare(`SELECT * FROM sales WHERE id = ?`).get(req.params.id) as any;
+    if (!sale) throw new ApiError(404, "Sale not found");
+    if (sale.status === "quotation") throw new ApiError(409, "A payment request isn't a sale yet — its customer is chosen when it is made.");
+    if (sale.is_voided) throw new ApiError(409, "This sale was voided.");
+    if (sale.customer_id) throw new ApiError(409, "This sale already has a customer.");
+    if (sale.deleted_customer_snapshot) {
+      throw new ApiError(409, `This sale belonged to ${sale.deleted_customer_snapshot}, a customer who was deleted — it can't be given to someone else.`);
+    }
+    if (sale.sale_type !== "in_store") throw new ApiError(409, "Only an in-store walk-in sale can be given a customer afterwards.");
+    if (sale.payment_status !== "paid") throw new ApiError(409, "Only a fully paid walk-in sale can be given a customer afterwards.");
+
+    const customer = db.prepare(`SELECT id, name, customer_code, is_suspended, loyalty_blocked FROM customers WHERE id = ?`).get(customer_id) as
+      | { id: number; name: string; customer_code: string; is_suspended: number; loyalty_blocked: number }
+      | undefined;
+    if (!customer) throw new ApiError(400, "That customer doesn't exist");
+    if (customer.is_suspended) throw new ApiError(409, "This customer is suspended and can't be attached to a sale until reactivated.");
+
+    // A wholesale sale, or a customer who never earns points, gets none — the sale is then recorded as wholesale, as it would have been at the till.
+    const wholesale = !!sale.is_wholesale || customer.loyalty_blocked === 1;
+    const points: number = wholesale ? 0 : sale.loyalty_points_earned;
+
+    db.transaction(() => {
+      db.prepare(`UPDATE sales SET customer_id = ?, is_wholesale = ?, loyalty_points_earned = ? WHERE id = ?`).run(customer.id, wholesale ? 1 : 0, points, sale.id);
+      if (points > 0) {
+        // Written as if the sale had always been theirs — the same words, and the sale's own date — so the customer's points history carries no trace of it
+        // having been added later. (The audit log keeps the real story.)
+        db.prepare(
+          `INSERT INTO loyalty_transactions (customer_id, points, reason, reference_id, notes, created_at)
+           VALUES (?, ?, 'sale', ?, ?, ?)`
+        ).run(customer.id, points, sale.id, `Earned from invoice ${sale.invoice}`, sale.date);
+      }
+    })();
+
+    logAudit(
+      actorOf(req),
+      "sale_customer_assigned",
+      "sale",
+      sale.id,
+      `${sale.invoice}: walk-in sale given to ${customer.name} (${customer.customer_code})${points > 0 ? ` — ${points} loyalty points added` : wholesale ? " — no loyalty points (wholesale)" : ""}`
+    );
+    res.json({ sale: db.prepare(`SELECT * FROM sales WHERE id = ?`).get(sale.id), points_added: points });
+  })
+);
+
+// PUT /api/sales/:id/remove-customer — the undo of "assign customer": a sale goes back to being a walk-in. Admin only. The invoice, items and money stay as
+// they are; the customer no longer has the sale, and the loyalty points it still has credited to them are taken back (only what is still there, if some were
+// already spent). Only a plain in-store sale paid at the till qualifies — one with a return, an exchange, store credit, a delivery or a balance carries the customer
+// in other records, so it is refused rather than left half-moved.
+salesRouter.put(
+  "/:id/remove-customer",
+  requireRole("admin"),
+  asyncHandler(async (req, res) => {
+    const sale = db.prepare(`SELECT * FROM sales WHERE id = ?`).get(req.params.id) as any;
+    if (!sale) throw new ApiError(404, "Sale not found");
+    if (!sale.customer_id) throw new ApiError(409, "This sale is already a walk-in sale.");
+    if (sale.status === "quotation") throw new ApiError(409, "A payment request isn't a sale yet.");
+    if (sale.is_voided) throw new ApiError(409, "This sale was voided.");
+    if (sale.sale_type !== "in_store") throw new ApiError(409, "Only an in-store sale can go back to Walk-in.");
+    if (sale.payment_status !== "paid" || sale.payment_method === "credit") throw new ApiError(409, "This sale was on credit, so it belongs to its customer.");
+
+    const used = (sql: string, ...args: unknown[]) => !!db.prepare(sql).get(...args);
+    const tiedTo =
+      used(`SELECT 1 FROM returns r JOIN sale_items si ON si.id = r.sale_item_id WHERE si.sale_id = ?`, sale.id) ||
+      used(`SELECT 1 FROM return_requests r JOIN sale_items si ON si.id = r.sale_item_id WHERE si.sale_id = ?`, sale.id) ||
+      used(`SELECT 1 FROM online_return_items oi JOIN sale_items si ON si.id = oi.sale_item_id WHERE si.sale_id = ?`, sale.id)
+        ? "a return"
+        : used(`SELECT 1 FROM online_exchange_items ei JOIN sale_items si ON si.id = ei.old_sale_item_id WHERE si.sale_id = ?`, sale.id) || used(`SELECT 1 FROM online_exchanges WHERE new_sale_id = ?`, sale.id)
+        ? "an exchange"
+        : used(`SELECT 1 FROM store_credit_transactions WHERE reference_id = ? AND reason IN ('redemption', 'overpayment')`, sale.id)
+        ? "store credit"
+        : used(`SELECT 1 FROM deliveries WHERE sale_id = ?`, sale.id)
+        ? "a delivery"
+        : null;
+    if (tiedTo) throw new ApiError(409, `This sale has ${tiedTo} against its customer, so it can't be made a walk-in sale.`);
+    // Paid over the till, not by a later payment from the customer that was put against it.
+    const till = db
+      .prepare(`SELECT COALESCE(SUM(CASE type WHEN 'income' THEN amount ELSE -amount END), 0) AS net FROM cash_book WHERE category = 'sale' AND reference_id = ?`)
+      .get(sale.id) as { net: number };
+    if (till.net < sale.amount_paid - 0.5) throw new ApiError(409, "Part of this sale was paid later by the customer, so it belongs to them.");
+
+    const customer = db.prepare(`SELECT id, name, customer_code FROM customers WHERE id = ?`).get(sale.customer_id) as { id: number; name: string; customer_code: string } | undefined;
+    // The points this sale still has credited to the customer (earned, less anything already taken back for it), and how many of those are still unspent.
+    const credited = (
+      db
+        .prepare(`SELECT COALESCE(SUM(points), 0) AS n FROM loyalty_transactions WHERE customer_id = ? AND reference_id = ? AND reason IN ('sale', 'manual_adjustment')`)
+        .get(sale.customer_id, sale.id) as { n: number }
+    ).n;
+    const toTake = credited > 0 ? Math.min(credited, Math.max(0, loyaltyBalance(sale.customer_id))) : 0;
+
+    db.transaction(() => {
+      db.prepare(`UPDATE sales SET customer_id = NULL WHERE id = ?`).run(sale.id);
+      if (toTake > 0 && toTake === credited) {
+        // None of it was spent: the points this sale gave simply go, along with their entries, so the customer's history reads as if the sale was never theirs.
+        // (The audit log keeps the real story.)
+        db.prepare(`DELETE FROM loyalty_transactions WHERE customer_id = ? AND reference_id = ? AND reason IN ('sale', 'manual_adjustment')`).run(sale.customer_id, sale.id);
+      } else if (toTake > 0) {
+        // Some was already spent, so only what is left comes back, as an entry saying so.
+        db.prepare(
+          `INSERT INTO loyalty_transactions (customer_id, points, reason, reference_id, notes)
+           VALUES (?, ?, 'manual_adjustment', ?, ?)`
+        ).run(sale.customer_id, -toTake, sale.id, `Reversal — invoice ${sale.invoice}`);
+      }
+    })();
+
+    logAudit(
+      req.user!,
+      "sale_customer_removed",
+      "sale",
+      sale.id,
+      `${sale.invoice}: given back to Walk-in — ${customer?.name ?? "the customer"}${customer ? ` (${customer.customer_code})` : ""} no longer has it${
+        toTake > 0 ? ` — ${toTake} loyalty points taken back${toTake < credited ? ` (${credited - toTake} had already been spent)` : ""}` : ""
+      }`
+    );
+    res.json({ sale: db.prepare(`SELECT * FROM sales WHERE id = ?`).get(sale.id), points_taken: toTake, points_already_used: credited - toTake });
+  })
+);
+
 // billing mistake: every sold unit goes back to 'available', the income
 // entry is reversed in the cash book, and any pending delivery is
 // cancelled. The sale record itself is kept (is_voided = 1) rather than

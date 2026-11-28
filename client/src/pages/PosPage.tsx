@@ -11,8 +11,6 @@ import {
   AlertTriangle,
   Package,
   Phone,
-  MapPin,
-  UserRound,
   Wallet,
   CreditCard,
   Smartphone,
@@ -28,7 +26,7 @@ import {
   Globe,
 } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
-import { InventoryUnit, Customer, SaleType, CustomerAddress, Coupon, CustomerGender, Sale } from "../lib/types";
+import { InventoryUnit, Customer, SaleType, CustomerAddress, Coupon, Sale } from "../lib/types";
 import { createProductSearchIndex, searchProductUnits } from "../lib/productSearch";
 import { Input, Label, FormGroup, ErrorText, SuccessText, Button, Dropdown, HelpHint, RefLink, Modal, MoneyInput } from "../components/ui";
 import { CountryCityFields } from "../components/CountryCityFields";
@@ -51,10 +49,10 @@ import {
 import { saveDraftSale, loadDraftSale, clearDraftSale, PosDraftSale, ManualDraft } from "../lib/posDraft";
 import { useKeyboardShortcut } from "../lib/useKeyboardShortcut";
 import { whatsappMessageLink, loyaltyPointsMessage } from "../lib/whatsapp";
-import { normalizePhone, phoneError } from "../lib/phone";
+import { normalizePhone } from "../lib/phone";
 import { findCustomers, CASHIER_SEARCH_MIN_CHARS } from "../lib/customerSearch";
-import PhoneInput from "../components/PhoneInput";
-import { PhoneOwnerNotice, usePhoneOwner, PhoneOwner } from "../components/PhoneOwnerNotice";
+import { PhoneOwner } from "../components/PhoneOwnerNotice";
+import { NewCustomerFields, useNewCustomerForm } from "../components/NewCustomerForm";
 import { downloadA4Pdf, downloadThermalPdf, sendWhatsAppBill } from "../lib/receipts";
 import ReceiptOptionsModal, { ModalOption } from "../components/ReceiptOptionsModal";
 import { useConfirm, useToast } from "../components/Feedback";
@@ -188,19 +186,8 @@ export default function PosPage() {
   // "Item not in stock" (borrowed / not yet entered): sold now, settled with the supplier at end of day.
   const [showManualItem, setShowManualItem] = useState(false);
   const [showAddCustomer, setShowAddCustomer] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState("");
-  const [newCustomerPhone, setNewCustomerPhone] = useState("");
-  const [newCustomerPhone2, setNewCustomerPhone2] = useState("");
-  // A number belongs to one customer: if the number typed in the New customer dialog is already someone's, say whose.
-  const phoneOwner = usePhoneOwner(showAddCustomer ? newCustomerPhone : "");
-  const phone2Owner = usePhoneOwner(showAddCustomer ? newCustomerPhone2 : "");
-  const [newCustomerGender, setNewCustomerGender] = useState<CustomerGender>("unspecified");
-  const [newCustomerAddr1, setNewCustomerAddr1] = useState("");
-  const [newCustomerAddr2, setNewCustomerAddr2] = useState("");
-  const [newCustomerCity, setNewCustomerCity] = useState("");
-  const [newCustomerCountry, setNewCustomerCountry] = useState("");
-  const [addCustomerError, setAddCustomerError] = useState<string | null>(null);
-  const [addCustomerSubmitting, setAddCustomerSubmitting] = useState(false);
+  // The New customer popup's fields and saving — the one form shared with the assign-a-customer popup.
+  const newCustomer = useNewCustomerForm(showAddCustomer);
 
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [editPriceValue, setEditPriceValue] = useState("");
@@ -1035,15 +1022,7 @@ export default function PosPage() {
     setShowAddCustomer(true);
     const trimmedQuery = customerQuery.trim();
     const looksLikePhone = trimmedQuery !== "" && !isNaN(Number(trimmedQuery));
-    setNewCustomerName(looksLikePhone ? "" : trimmedQuery);
-    setNewCustomerPhone(looksLikePhone ? normalizePhone(trimmedQuery) : "");
-    setNewCustomerPhone2("");
-    setNewCustomerGender("unspecified");
-    setNewCustomerAddr1("");
-    setNewCustomerAddr2("");
-    setNewCustomerCity("");
-    setNewCustomerCountry("");
-    setAddCustomerError(null);
+    newCustomer.reset(looksLikePhone ? "" : trimmedQuery, looksLikePhone ? normalizePhone(trimmedQuery) : "");
     setCustomerSearchOpen(false);
   }
 
@@ -1054,61 +1033,17 @@ export default function PosPage() {
       setShowAddCustomer(false);
       await selectCustomer(full);
     } catch {
-      setAddCustomerError("Couldn't open that customer — search for them by name or number instead.");
+      newCustomer.setError("Couldn't open that customer — search for them by name or number instead.");
     }
   }
 
   async function submitNewCustomer() {
-    setAddCustomerError(null);
-    if (!newCustomerName.trim()) {
-      setAddCustomerError("Name is required");
-      return;
-    }
-    if (!newCustomerPhone.trim()) {
-      setAddCustomerError("At least one phone number is required");
-      return;
-    }
-    const badPhone = phoneError(newCustomerPhone) ?? phoneError(newCustomerPhone2);
-    if (badPhone) {
-      setAddCustomerError(badPhone);
-      return;
-    }
-    setAddCustomerSubmitting(true);
-    try {
-      const created = await api.post<Customer>("/customers", {
-        name: newCustomerName.trim(),
-        phone: normalizePhone(newCustomerPhone),
-        phone2: normalizePhone(newCustomerPhone2) || undefined,
-        gender: newCustomerGender,
-      });
-
-      if (newCustomerAddr1.trim() || newCustomerCity.trim()) {
-        await api.post(`/customers/${created.id}/addresses`, {
-          address_line1: newCustomerAddr1.trim() || undefined,
-          address_line2: newCustomerAddr2.trim() || undefined,
-          city: newCustomerCity.trim() || undefined,
-          country: newCustomerCountry.trim() || undefined,
-          is_default: true,
-        });
-      }
-
-      setSelectedCustomer(created);
-      setAllCustomers((prev) => (prev ? [...prev, created] : prev));
-      setShowAddCustomer(false);
-      setNewCustomerName("");
-      setNewCustomerPhone("");
-      setNewCustomerPhone2("");
-      setNewCustomerGender("unspecified");
-      setNewCustomerAddr1("");
-      setNewCustomerAddr2("");
-      setNewCustomerCity("");
-      setNewCustomerCountry("");
-      setCustomerQuery("");
-    } catch (err) {
-      setAddCustomerError(err instanceof ApiRequestError ? err.message : "Failed to add customer");
-    } finally {
-      setAddCustomerSubmitting(false);
-    }
+    const created = await newCustomer.submit();
+    if (!created) return;
+    setSelectedCustomer(created);
+    setAllCustomers((prev) => (prev ? [...prev, created] : prev));
+    setShowAddCustomer(false);
+    setCustomerQuery("");
   }
 
   async function clearCart() {
@@ -2594,100 +2529,13 @@ export default function PosPage() {
           footer={
             <>
               <Button onClick={() => setShowAddCustomer(false)}>Cancel</Button>
-              <Button variant="primary" disabled={addCustomerSubmitting || !!phoneOwner || !!phone2Owner} onClick={submitNewCustomer}>
-                {addCustomerSubmitting ? "Saving..." : "Save & select"}
+              <Button variant="primary" disabled={newCustomer.submitting || newCustomer.blocked} onClick={submitNewCustomer}>
+                {newCustomer.submitting ? "Saving..." : "Save & select"}
               </Button>
             </>
           }
         >
-<div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr] gap-5">
-                <div className="space-y-3">
-                  <FormGroup>
-                    <Label>Name</Label>
-                    <Input value={newCustomerName} onChange={(e) => setNewCustomerName(e.target.value)} autoFocus />
-                  </FormGroup>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FormGroup>
-                      <Label>Phone</Label>
-                      <PhoneInput value={newCustomerPhone} onChange={setNewCustomerPhone} />
-                    </FormGroup>
-                    <FormGroup>
-                      <Label>Phone 2 (optional)</Label>
-                      <PhoneInput value={newCustomerPhone2} onChange={setNewCustomerPhone2} />
-                    </FormGroup>
-                  </div>
-                  {phoneOwner && <PhoneOwnerNotice owner={phoneOwner} onUse={useExistingCustomer} />}
-                  {phone2Owner && <PhoneOwnerNotice owner={phone2Owner} onUse={useExistingCustomer} />}
-                  <FormGroup>
-                    <Label>Gender</Label>
-                    <Dropdown
-                      value={newCustomerGender}
-                      onChange={(v) => setNewCustomerGender(v as CustomerGender)}
-                      options={[
-                        { value: "unspecified", label: "Unspecified" },
-                        { value: "male", label: "Male" },
-                        { value: "female", label: "Female" },
-                      ]}
-                    />
-                  </FormGroup>
-                  <FormGroup>
-                    <Label>Address line 1</Label>
-                    <Input value={newCustomerAddr1} onChange={(e) => setNewCustomerAddr1(e.target.value)} />
-                  </FormGroup>
-                  <FormGroup>
-                    <Label>Address line 2</Label>
-                    <Input value={newCustomerAddr2} onChange={(e) => setNewCustomerAddr2(e.target.value)} />
-                  </FormGroup>
-                  {addCustomerError && <ErrorText>{addCustomerError}</ErrorText>}
-                </div>
-
-                <div>
-                  <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 h-fit">
-                    <h4 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                      <UserRound size={16} className="text-gray-600" />
-                      Customer Preview
-                    </h4>
-                    <div className="mb-4 pb-4 border-b border-gray-200">
-                      <p className="text-base font-semibold text-gray-900">{newCustomerName.trim() || "New customer"}</p>
-                      <p className="text-xs text-gray-500 mt-1">Preview updates as you type</p>
-                    </div>
-                    <div className="space-y-3 text-sm">
-                      <div className="flex items-center gap-2">
-                        <Phone size={14} className="text-gray-400" />
-                        <span className="text-gray-700">{newCustomerPhone.trim() || "No primary phone"}</span>
-                      </div>
-                      {newCustomerPhone2.trim() && (
-                        <div className="flex items-center gap-2">
-                          <Phone size={14} className="text-gray-400" />
-                          <span className="text-gray-700">{newCustomerPhone2.trim()}</span>
-                        </div>
-                      )}
-                      <div className="flex items-start gap-2">
-                        <MapPin size={14} className="text-gray-400 mt-0.5" />
-                        <span className="text-gray-700">
-                          {addressText({ address_line1: newCustomerAddr1.trim(), address_line2: newCustomerAddr2.trim(), city: newCustomerCity.trim(), country: newCustomerCountry }) ||
-                            "No address added"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* City sits below the preview card, not in the field list
-                      on the left — it's the last field there, so opening its
-                      ~2,100-option dropdown gets cramped against the modal's
-                      edge. This column stretches to match the taller left
-                      column, so there's already clear room below for that
-                      dropdown to open into without extra spacing. */}
-                  <div className="mt-4 space-y-4">
-                    <CountryCityFields
-                      country={newCustomerCountry}
-                      onCountry={setNewCustomerCountry}
-                      city={newCustomerCity}
-                      onCity={setNewCustomerCity}
-                    />
-                  </div>
-                </div>
-              </div>
+          <NewCustomerFields form={newCustomer} onUseExisting={useExistingCustomer} />
         </Modal>
       )}
 

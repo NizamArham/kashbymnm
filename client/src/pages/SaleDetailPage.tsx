@@ -1,7 +1,7 @@
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoader } from "../components/Loader";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Receipt, Printer, FileText, MessageCircle, ShoppingCart, XCircle, Repeat, TrendingUp, ChevronDown, ChevronRight, PackageCheck, Wallet, Truck, Undo2 } from "lucide-react";
+import { ArrowLeft, Receipt, Printer, FileText, MessageCircle, ShoppingCart, XCircle, Repeat, TrendingUp, ChevronDown, ChevronRight, PackageCheck, Wallet, Truck, Undo2, UserPlus, UserMinus } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { Sale } from "../lib/types";
 import { isInternational } from "../lib/address";
@@ -20,6 +20,7 @@ import { ExchangeApprovalBox } from "../components/ReturnApprovals";
 import RefundSlipButton from "../components/RefundSlipButton";
 import { AUTO_APPROVED, FLOW_LABEL, courierNote, courierStage, decidedLine, exchangeRequestStage } from "../lib/returnFlow";
 import { useAuth } from "../context/AuthContext";
+import AssignCustomerModal, { canAssignCustomer, canRemoveCustomer } from "../components/AssignCustomerModal";
 import { clearExchangeDraft, exchangeDraftFor } from "../lib/exchangeDraft";
 import { whenLabel } from "../lib/whenLabel";
 import SaleProgress from "../components/SaleProgress";
@@ -45,6 +46,7 @@ export default function SaleDetailPage() {
   const [showExchange, setShowExchange] = useState(false);
   const [showProfit, setShowProfit] = useState(false);
   const [showCod, setShowCod] = useState(false);
+  const [showAssign, setShowAssign] = useState(false);
   const [undoingCod, setUndoingCod] = useState(false);
   const { runWithApproval } = useAdminApproval();
   // Products folded into one row on a big (wholesale) bill, and which of them are opened up.
@@ -80,6 +82,26 @@ export default function SaleDetailPage() {
       return { label: "Courier settlements", icon: <Wallet size={14} />, onClick: () => navigate("/couriers"), title: "The courier collected it — it's paid when their settlement is recorded" };
     return null;
   })();
+
+  // The undo of assigning a customer: the sale goes back to Walk-in (admin only; the server refuses a sale that has returns, store credit or a balance).
+  async function removeCustomer() {
+    if (!sale) return;
+    if (
+      !(await confirmDialog({
+        title: `Make ${sale.invoice} a walk-in sale again?`,
+        message: `${sale.customer_name ?? "The customer"} will no longer have this sale.`,
+        confirmLabel: "Make walk-in",
+      }))
+    )
+      return;
+    setError(null);
+    try {
+      await api.put(`/sales/${sale.id}/remove-customer`, {});
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "Couldn't make this a walk-in sale");
+    }
+  }
 
   async function undoCod() {
     if (!sale) return;
@@ -363,6 +385,8 @@ export default function SaleDetailPage() {
                   <ActionMenu
                     items={[
                       { label: "Return or exchange items", icon: <Undo2 size={14} />, onClick: () => navigate(`/returns?invoice=${encodeURIComponent(sale.invoice)}`) },
+                      ...(canAssignCustomer(sale) ? [{ label: "Assign customer", icon: <UserPlus size={14} />, onClick: () => setShowAssign(true) }] : []),
+                      ...(canRemoveCustomer(sale, user?.role === "admin") ? [{ label: "Remove customer", icon: <UserMinus size={14} />, onClick: removeCustomer }] : []),
                       ...(canUndoCod ? [{ label: undoingCod ? "Undoing..." : "Undo COD confirmation", icon: <Wallet size={14} />, onClick: undoCod }] : []),
                       ...(user?.role === "admin" ? [{ label: "Profit on this bill", icon: <TrendingUp size={14} />, onClick: () => setShowProfit(true) }] : []),
                     ]}
@@ -374,6 +398,16 @@ export default function SaleDetailPage() {
 
           {showProfit && sale && <SaleProfitModal saleId={sale.id} invoice={sale.invoice} onClose={() => setShowProfit(false)} />}
           {showCod && <ConfirmCodModal sale={sale} onClose={() => setShowCod(false)} onDone={() => setReloadKey((k) => k + 1)} />}
+          {showAssign && (
+            <AssignCustomerModal
+              sale={sale}
+              onClose={() => setShowAssign(false)}
+              onDone={() => {
+                setShowAssign(false);
+                setReloadKey((k) => k + 1);
+              }}
+            />
+          )}
 
           {isQuotation && (
             // One quiet line: when it must be paid by and whether its pieces are held — the long explanation is behind the ?.
@@ -601,6 +635,11 @@ export default function SaleDetailPage() {
                     <RefLink to={`/customers/${sale.customer_id}`}>{sale.customer_name}</RefLink>
                   ) : (
                     sale.customer_name ?? sale.deleted_customer_snapshot ?? "Walk-in"
+                  )}
+                  {canAssignCustomer(sale) && (
+                    <button type="button" onClick={() => setShowAssign(true)} className="ml-2 text-xs font-normal text-gray-500 underline hover:text-gray-800">
+                      Assign
+                    </button>
                   )}
                   {sale.customer_phone ? <span className="text-gray-400"> · {sale.customer_phone}</span> : null}
                 </p>

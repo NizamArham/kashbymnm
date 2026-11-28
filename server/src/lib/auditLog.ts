@@ -77,6 +77,8 @@ export type AuditAction =
   | "loyalty_adjust"
   | "loyalty_block"
   | "sale_wholesale"
+  | "sale_customer_assigned"
+  | "sale_customer_removed"
   | "cashier_mode_on"
   | "cashier_mode_off"
   | "till_approval"
